@@ -31,11 +31,19 @@ import urllib.request
 EXCHANGE_DIR = os.environ.get("APIKEY_EXCHANGE_DIR", "/root/workspace/Xclipsen-Bot/data/apikey")
 ENV_FILES = [
     path for path in os.environ.get(
-        "APIKEY_ENV_FILES", "/etc/foraging-guide/env:/root/workspace/Xclipsen-Bot/.env"
+        "APIKEY_ENV_FILES",
+        "/etc/foraging-guide/env:/root/workspace/Xclipsen-Bot/.env:/root/workspace/xclipsen-mod-backend/.env",
     ).split(":") if path
 ]
 SWEEPLINE_COMPOSE_FILE = os.environ.get("SWEEPLINE_COMPOSE_FILE", "/root/workspace/foraging-guide/docker-compose.yml")
 SWEEPLINE_SERVICE = os.environ.get("SWEEPLINE_SERVICE", "web")
+# Further compose services that read HYPIXEL_API_KEY from an env file and need a recreate (file:service, comma-separated).
+EXTRA_RECREATE = [
+    tuple(item.split(":", 1)) for item in os.environ.get(
+        "APIKEY_EXTRA_RECREATE",
+        "/root/workspace/xclipsen-mod-backend/docker-compose.yml:xclipsen-mod-backend",
+    ).split(",") if ":" in item
+]
 SWEEPLINE_HEALTH_URL = os.environ.get("SWEEPLINE_HEALTH_URL", "http://127.0.0.1:3040/api/health")
 BACKUP_ROOT = os.environ.get("APIKEY_BACKUP_ROOT", "/root/Backups")
 STATE_DIR = os.environ.get("APIKEY_STATE_DIR", "/var/lib/sweepline-apikey")
@@ -296,6 +304,26 @@ def recreate_sweepline():
     return completed.returncode == 0
 
 
+def recreate_extra_services():
+    """Recreates further services so they read the new env file; returns the names that failed."""
+    failed = []
+    for compose_file, service in EXTRA_RECREATE:
+        try:
+            completed = subprocess.run(
+                ["docker", "compose", "-f", compose_file, "up", "-d", "--no-build", "--no-deps",
+                 "--force-recreate", service],
+                capture_output=True, text=True, timeout=COMPOSE_TIMEOUT_S, check=False,
+            )
+            ok = completed.returncode == 0
+        except (OSError, subprocess.TimeoutExpired) as error:
+            log(f"docker compose for {service} failed: {type(error).__name__}")
+            ok = False
+        log(f"recreate {service}: {'ok' if ok else 'failed'}")
+        if not ok:
+            failed.append(service)
+    return failed
+
+
 def wait_for_sweepline_health():
     deadline = time.monotonic() + HEALTH_WAIT_S
     while time.monotonic() < deadline:
@@ -319,7 +347,14 @@ def apply(request):
     backups = backup_env_files()
     swap_env_files(key, backups)
     healthy = recreate_sweepline() and wait_for_sweepline_health()
-    return {"status": "ok" if healthy else "restart_failed", "keySaved": True, "sweeplineHealthy": healthy}
+    failed_extra = recreate_extra_services()
+    ok = healthy and not failed_extra
+    return {
+        "status": "ok" if ok else "restart_failed",
+        "keySaved": True,
+        "sweeplineHealthy": healthy,
+        "failedServices": failed_extra,
+    }
 
 
 def main():

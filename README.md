@@ -35,7 +35,7 @@ Detailed project documentation lives in `docs/BOT_DOCUMENTATION.md`.
 - Includes `/tts` to read messages aloud in a voice channel with a local text-to-speech service (no cloud API).
 - Includes `/music` to play YouTube videos and lofi / chill radio stations in a voice channel, controlled from a `#voice` channel with a live control panel.
 - Includes `/shitter add`, `/shitter query`, `/shitter remove`, and `/shitter list` for a guild-local IGN watchlist with reasons and optional screenshots, with linked-account fallback when no IGN is provided.
-- Includes the owner-only `/apikey` (bot DMs only) to replace the Hypixel API key of Sweepline and the bot through a modal; a host watcher (`deploy/apikey/`) checks the key with Hypixel before it is applied.
+- Includes the owner-only `/apikey` (bot DMs only) to replace the Hypixel API key of Sweepline, the mod backend and the bot through a modal; a host watcher (`deploy/apikey/`) checks the key with Hypixel before it is applied.
 - Persists booth state, tracked message IDs, and per-user farming stats in `data/state.json`.
 - Stores server configuration in `data/config.json`.
 - Stores shitter list entries in `data/shitter-list.json`.
@@ -269,7 +269,7 @@ Only members with `Manage Server` or a whitelisted `ADMIN_USER_IDS` entry can us
 
 ## Hypixel API Key Rotation
 
-`/apikey` (only in a DM with the bot, only for `APIKEY_ALLOWED_USER_IDS`) opens a modal for a new Hypixel API key. The bot writes it to `data/apikey/request.json` (0600) and waits for the host watcher, which checks the key with Hypixel and only then replaces `HYPIXEL_API_KEY` in Sweepline's `/etc/foraging-guide/env` and the bot's `.env`, recreates the Sweepline container and answers with a result file. The bot then uses the new key without a restart. All replies are ephemeral, the key is never logged, and there are at most 3 attempts per 10 minutes. Install the watcher once with `sudo deploy/apikey/install.sh`; details in `docs/BOT_DOCUMENTATION.md`.
+`/apikey` (only in a DM with the bot, only for `APIKEY_ALLOWED_USER_IDS`) opens a modal for a new Hypixel API key. The bot writes it to `data/apikey/request.json` (0600) and waits for the host watcher, which checks the key with Hypixel and only then replaces `HYPIXEL_API_KEY` in Sweepline's `/etc/foraging-guide/env`, the bot's `.env` and the mod backend's `.env`, recreates the Sweepline and mod backend containers and answers with a result file. The bot then uses the new key without a restart. All replies are ephemeral, the key is never logged, and there are at most 3 attempts per 10 minutes. Install the watcher once with `sudo deploy/apikey/install.sh`; details in `docs/BOT_DOCUMENTATION.md`.
 
 ## Help
 
