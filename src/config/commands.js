@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { ApplicationIntegrationType, InteractionContextType, SlashCommandBuilder } = require('discord.js');
 const { getHelpSectionChoices } = require('./help');
 const { simulatedMayors } = require('./simulationData');
 const { EVENT_DEFINITIONS } = require('../features/eventCalendar');
@@ -618,6 +618,13 @@ const linkCommand = new SlashCommandBuilder()
 const seasonCommand = new SlashCommandBuilder().setName('season').setDescription('Show current Harvest Feast in-season crops and their remaining time');
 const harvestFeastCommand = new SlashCommandBuilder().setName('harvestfeast').setDescription('Show Harvest Feast crops and upcoming rotations');
 
+// Owner-only and DM-only (global command, never registered per server); see src/features/apiKey.js.
+const apikeyCommand = new SlashCommandBuilder()
+  .setName('apikey')
+  .setDescription('Replace the Hypixel API key for Sweepline and the bot (owner only).')
+  .setContexts(InteractionContextType.BotDM)
+  .setIntegrationTypes(ApplicationIntegrationType.GuildInstall);
+
 const commands = [
   seasonCommand,
   harvestFeastCommand,
@@ -647,8 +654,12 @@ const commands = [
   linkCommand
 ];
 
+// Registered once for the whole application, not per server.
+const dmCommands = [apikeyCommand];
+
 module.exports = {
   commands,
+  dmCommands,
   commandNames: {
     season: 'season',
     harvestfeast: 'harvestfeast',
@@ -675,6 +686,7 @@ module.exports = {
     playlist: 'playlist',
     hideonleaf: 'hideonleaf',
     shitter: 'shitter',
-    link: 'link'
+    link: 'link',
+    apikey: 'apikey'
   }
 };

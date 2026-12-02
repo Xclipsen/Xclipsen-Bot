@@ -1,7 +1,7 @@
 const { Client, Events, GatewayIntentBits, MessageFlags, Partials } = require('discord.js');
 
 const { env } = require('./config/env');
-const { commands, commandNames } = require('./config/commands');
+const { commands, dmCommands, commandNames } = require('./config/commands');
 const { interactionIds } = require('./config/interactionIds');
 const { createStore } = require('./storage/store');
 const { createAccessControl } = require('./features/accessControl');
@@ -36,6 +36,7 @@ const { createSimulationFeature } = require('./features/simulation');
 const { createIrcBridge } = require('./features/minecraft/ircBridge');
 const { createHideonleafFeature } = require('./features/hideonleaf');
 const { createLinkingFeature } = require('./features/linking');
+const { createApiKeyFeature } = require('./features/apiKey');
 const { createTrophyFishingFeature } = require('./features/trophyFishing');
 const { createBestPestFeature } = require('./features/bestPest');
 const { createPestFarmingProfitFeature } = require('./features/pestFarmingProfit');
@@ -130,6 +131,13 @@ const shitterList = createShitterListFeature({ pagedLists, store, linkStore: mod
 const simulation = createSimulationFeature({ store });
 const hideonleaf = createHideonleafFeature({ store: modBackend });
 const linking = createLinkingFeature({ linkStore: modBackend, env, minecraft });
+// Owner-only Hypixel key rotation through the host watcher (deploy/apikey/); updates env.HYPIXEL_API_KEY in place.
+const apiKey = createApiKeyFeature({
+  env,
+  allowedUserIds: env.APIKEY_ALLOWED_USER_IDS,
+  exchangeDir: env.APIKEY_EXCHANGE_DIR,
+  resultTimeoutMs: env.APIKEY_RESULT_TIMEOUT_SECONDS * 1000
+});
 
 const LOGIN_RETRY_BASE_DELAY_MS = 5_000;
 // The first start uploads every icon; the scheduled checks wait at most this long for it.
@@ -222,6 +230,21 @@ async function registerGuildCommands(guild) {
   console.log(`Registered commands for guild ${guild.id} (${guild.name})`);
 }
 
+// DM-only commands are global; an empty list removes them again when the feature is switched off.
+async function registerDmCommands(readyClient) {
+  if (!readyClient.application?.commands) {
+    return;
+  }
+
+  try {
+    const definitions = apiKey.isEnabled() ? dmCommands.map((command) => command.toJSON()) : [];
+    await readyClient.application.commands.set(definitions);
+    console.log(`Registered ${definitions.length} DM command(s).`);
+  } catch (error) {
+    console.error('DM command registration failed:', error);
+  }
+}
+
 async function setUpGuild(guild, { ensurePanels }) {
   try {
     await registerGuildCommands(guild);
@@ -248,6 +271,8 @@ client.once(Events.ClientReady, async (readyClient) => {
   for (const guild of readyClient.guilds.cache.values()) {
     await setUpGuild(guild, { ensurePanels: true });
   }
+
+  await registerDmCommands(readyClient);
 
   for (const [runCheck] of scheduledChecks) {
     await runCheck();
@@ -360,7 +385,8 @@ const commandHandlers = {
   [commandNames.playlist]: (interaction) => music.handlePlaylistCommand(interaction),
   [commandNames.hideonleaf]: (interaction) => hideonleaf.handleHideonleafCommand(interaction),
   [commandNames.shitter]: (interaction) => shitterList.handleShitterCommand(interaction),
-  [commandNames.link]: (interaction) => linking.handleLinkCommand(interaction)
+  [commandNames.link]: (interaction) => linking.handleLinkCommand(interaction),
+  [commandNames.apikey]: (interaction) => apiKey.handleApiKeyCommand(interaction)
 };
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -369,6 +395,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await handleWeatherIslandSelect(interaction);
       return;
     }
+    if (await apiKey.handleModalSubmit(interaction)) return;
     if (await reactionEditor.handle(interaction)) return;
     if (await pagedLists.handle(interaction)) return;
     if (await shitterList.handlePagination(interaction)) return;

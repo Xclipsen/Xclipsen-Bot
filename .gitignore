@@ -7,3 +7,6 @@ data/shitter-list.json
 data/mock-election.json
 data/playlists.json
 data/music-resume.json
+
+# /apikey exchange with the host watcher (deploy/apikey/)
+data/apikey/

@@ -4,6 +4,18 @@ const path = require('node:path');
 
 const REQUIRED_ENV_VARS = ['DISCORD_TOKEN'];
 
+// The bot owner (Discord user "xclipsen", owner of the bot application).
+const OWNER_USER_ID = '885542911511515146';
+
+// Comma-separated Discord user IDs. An unset variable falls back to `fallback`; an empty one means nobody.
+function parseUserIdList(raw, fallback = []) {
+  if (raw === undefined || raw === null) {
+    return new Set(fallback);
+  }
+
+  return new Set(String(raw).split(',').map((value) => value.trim()).filter((value) => /^\d{5,25}$/.test(value)));
+}
+
 for (const key of REQUIRED_ENV_VARS) {
   if (!process.env[key]) {
     throw new Error(`Missing required environment variable: ${key}`);
@@ -41,12 +53,17 @@ const env = {
   DEFAULT_DISCORD_CHANNEL_ID: process.env.DISCORD_CHANNEL_ID || null,
   DEFAULT_DISCORD_ROLE_ID: process.env.DISCORD_ROLE_ID || null,
   PRIVILEGED_USER_IDS: new Set([
-    '885542911511515146',
+    OWNER_USER_ID,
     ...String(process.env.ADMIN_USER_IDS || '')
       .split(',')
       .map((value) => value.trim())
       .filter(Boolean)
   ]),
+  // Who may use /apikey (DM only). Unset: only the bot owner; set but empty: nobody (command not registered).
+  APIKEY_ALLOWED_USER_IDS: parseUserIdList(process.env.APIKEY_ALLOWED_USER_IDS, [OWNER_USER_ID]),
+  // Exchange folder with the host watcher (deploy/apikey/); inside the mounted data/ directory.
+  APIKEY_EXCHANGE_DIR: process.env.APIKEY_EXCHANGE_DIR || path.join(__dirname, '..', '..', 'data', 'apikey'),
+  APIKEY_RESULT_TIMEOUT_SECONDS: Math.max(10, Number.parseInt(process.env.APIKEY_RESULT_TIMEOUT_SECONDS || '90', 10)),
   MOCK_MODE: process.env.MOCK_MODE === 'true',
   CHECK_INTERVAL_MINUTES: Math.max(1, Number.parseInt(process.env.CHECK_INTERVAL_MINUTES || '5', 10)),
   MOD_UPDATE_CHECK_MINUTES: Math.max(5, Number.parseInt(process.env.MOD_UPDATE_CHECK_MINUTES || '60', 10)),
@@ -98,4 +115,4 @@ const env = {
   VOTE_BAR_EMPTY_EMOJI: process.env.VOTE_BAR_EMPTY_EMOJI || '░'
 };
 
-module.exports = { env };
+module.exports = { env, parseUserIdList, OWNER_USER_ID };
