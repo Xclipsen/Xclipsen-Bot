@@ -19,13 +19,13 @@ const REQUEST_FILE_NAME = 'request.json';
 const REQUEST_VERSION = 1;
 const RATE_LIMIT_MAX_ATTEMPTS = 3;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const DEFAULT_RESULT_TIMEOUT_MS = 90 * 1000;
+const DEFAULT_RESULT_TIMEOUT_MS = 150 * 1000;
 const DEFAULT_POLL_INTERVAL_MS = 1000;
 const KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const RESULT_MESSAGES = {
-  ok: 'Done. Hypixel accepted the new key, Sweepline was restarted and is healthy, and the bot uses the new key now.',
-  restart_failed: 'Hypixel accepted the new key and it is saved for Sweepline and the bot, but Sweepline did not come back healthy. Check `docker compose ps` in the Sweepline checkout. The bot uses the new key now.',
+  ok: 'Done. Hypixel accepted the new key, Sweepline and the mod backend were restarted, and the bot uses the new key now.',
+  restart_failed: 'Hypixel accepted the new key and it is saved for Sweepline, the mod backend and the bot, but a restart failed (Sweepline not healthy or mod backend not recreated). Check `journalctl -u sweepline-apikey.service`. The bot uses the new key now.',
   invalid_key: 'Hypixel rejected this key. Nothing was changed.',
   hypixel_unavailable: 'Could not check the key because Hypixel is unreachable or returned an error. Nothing was changed, try again later.',
   hypixel_throttled: 'Hypixel is rate limiting right now, so the key could not be checked. Nothing was changed, try again in a few minutes.',

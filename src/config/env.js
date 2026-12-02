@@ -63,7 +63,7 @@ const env = {
   APIKEY_ALLOWED_USER_IDS: parseUserIdList(process.env.APIKEY_ALLOWED_USER_IDS, [OWNER_USER_ID]),
   // Exchange folder with the host watcher (deploy/apikey/); inside the mounted data/ directory.
   APIKEY_EXCHANGE_DIR: process.env.APIKEY_EXCHANGE_DIR || path.join(__dirname, '..', '..', 'data', 'apikey'),
-  APIKEY_RESULT_TIMEOUT_SECONDS: Math.max(10, Number.parseInt(process.env.APIKEY_RESULT_TIMEOUT_SECONDS || '90', 10)),
+  APIKEY_RESULT_TIMEOUT_SECONDS: Math.max(10, Number.parseInt(process.env.APIKEY_RESULT_TIMEOUT_SECONDS || '150', 10)),
   MOCK_MODE: process.env.MOCK_MODE === 'true',
   CHECK_INTERVAL_MINUTES: Math.max(1, Number.parseInt(process.env.CHECK_INTERVAL_MINUTES || '5', 10)),
   MOD_UPDATE_CHECK_MINUTES: Math.max(5, Number.parseInt(process.env.MOD_UPDATE_CHECK_MINUTES || '60', 10)),

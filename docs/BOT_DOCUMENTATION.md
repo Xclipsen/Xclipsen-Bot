@@ -92,7 +92,7 @@ Important: the schedule is calculated locally, not fetched from Hypixel. Weather
 
 ### 10. Hypixel API Key Rotation
 
-- `/apikey` replaces the Hypixel API key for Sweepline (foraging.xclipsen.de) and the bot
+- `/apikey` replaces the Hypixel API key for Sweepline (foraging.xclipsen.de), the mod backend and the bot
 - owner-only and DM-only; the key goes through a modal and a host watcher, never through chat or logs
 
 ### 11. Testing and Simulation
@@ -534,7 +534,7 @@ Example:
 
 #### `/apikey`
 
-Replaces the Hypixel API key of Sweepline and the bot. Not listed in `/help`.
+Replaces the Hypixel API key of Sweepline, the mod backend and the bot. Not listed in `/help`.
 
 - Only available in a DM with the bot (global command with the `BotDM` context; it is not registered per server).
 - Only users in `APIKEY_ALLOWED_USER_IDS` may use it. Unset, that is the bot owner `885542911511515146` (Discord user `xclipsen`, owner of the bot application); an empty value switches the command off and unregisters it. The check runs for the command and again for the modal submit.
@@ -545,10 +545,10 @@ Flow:
 
 1. The bot writes `data/apikey/request.json` (mode 0600, temp file plus rename) with `version`, a random `id`, `key`, `requestedBy` and `requestedAt`.
 2. `sweepline-apikey.path` on the host starts `sweepline-apikey.service`, which runs `/usr/local/sbin/sweepline-apikey-apply`. It deletes the request at once, drops requests older than 5 minutes and checks the key with one request to `/v2/skyblock/profiles` (only the HTTP status is used: 200 valid, 403 invalid, 429 throttled, anything else "Hypixel unavailable").
-3. Only for a valid key: backup of both env files to `/root/Backups/apikey-<date>/` (root only), atomic replacement of the `HYPIXEL_API_KEY` line in `/etc/foraging-guide/env` and `/root/workspace/Xclipsen-Bot/.env` (other lines, owner and mode stay unchanged), `docker compose up -d --no-build --no-deps --force-recreate web` for Sweepline and a check of `/api/health` (`hypixelKeyConfigured: true`).
+3. Only for a valid key: backup of all three env files to `/root/Backups/apikey-<date>/` (root only), atomic replacement of the `HYPIXEL_API_KEY` line in `/etc/foraging-guide/env`, `/root/workspace/Xclipsen-Bot/.env` and `/root/workspace/xclipsen-mod-backend/.env` (other lines, owner and mode stay unchanged), `docker compose up -d --no-build --no-deps --force-recreate web` for Sweepline and a check of `/api/health` (`hypixelKeyConfigured: true`), then a recreate of `xclipsen-mod-backend` (`APIKEY_EXTRA_RECREATE`).
 4. The watcher writes `data/apikey/result-<id>.json` (`status`, `keySaved`, `sweeplineHealthy`, never the key). The bot reads and deletes it, reports the outcome and, when `keySaved` is true, sets the new key in memory, so it needs no restart; its `.env` already holds the key for the next start.
 
-Results: `ok`, `restart_failed` (key saved, Sweepline not healthy), `invalid_key`, `hypixel_unavailable`, `hypixel_throttled`, `rate_limited`, `expired`, `bad_request`, `internal_error`. For every result except `ok` and `restart_failed` both env files stay unchanged. Without an answer within `APIKEY_RESULT_TIMEOUT_SECONDS` (default 90) the bot withdraws a request the watcher has not picked up yet.
+Results: `ok`, `restart_failed` (key saved, Sweepline not healthy or mod backend not recreated), `invalid_key`, `hypixel_unavailable`, `hypixel_throttled`, `rate_limited`, `expired`, `bad_request`, `internal_error`. For every result except `ok` and `restart_failed` all env files stay unchanged. Without an answer within `APIKEY_RESULT_TIMEOUT_SECONDS` (default 150) the bot withdraws a request the watcher has not picked up yet.
 
 #### Installing the host watcher
 
@@ -560,7 +560,7 @@ sudo deploy/apikey/install.sh
 
 It installs `deploy/apikey/sweepline-apikey-apply` to `/usr/local/sbin/` (0700), `sweepline-apikey.path` and `sweepline-apikey.service` to `/etc/systemd/system/`, creates `data/apikey/` (0700, uid 1000 = `node` in the bot image) and `/var/lib/sweepline-apikey/` (rate limit state) and runs `systemctl enable --now sweepline-apikey.path`. Re-run it after changing the files in `deploy/apikey/`. Logs: `journalctl -u sweepline-apikey.service` (request ids and results only).
 
-The exchange folder is writable by the bot container, so the script opens it with `O_NOFOLLOW`, works relative to that handle, never follows symlinks and refuses non-regular or oversized request files. The Sweepline container is the only one that is restarted; other services with their own Hypixel key (for example the mod backend) are not touched.
+The exchange folder is writable by the bot container, so the script opens it with `O_NOFOLLOW`, works relative to that handle, never follows symlinks and refuses non-regular or oversized request files. Only Sweepline and the mod backend are recreated; the bot switches to the new key in memory.
 
 ## Setup Flow
 
