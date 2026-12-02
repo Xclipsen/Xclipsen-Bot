@@ -9,3 +9,4 @@ tts-service/
 docs/
 # Root documentation only; assets/fonts/README.md (font credits) stays with the fonts.
 *.md
+deploy/

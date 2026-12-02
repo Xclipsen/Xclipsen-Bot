@@ -1,0 +1,15 @@
+# Checks a new Hypixel API key and applies it to Sweepline and the Xclipsen bot.
+# Triggered by sweepline-apikey.path; the script never logs the key.
+[Unit]
+Description=Apply a Hypixel API key requested through the Xclipsen bot
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sweepline-apikey-apply
+UMask=0077
+TimeoutStartSec=150
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=true

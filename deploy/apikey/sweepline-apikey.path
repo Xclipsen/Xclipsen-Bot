@@ -1,0 +1,11 @@
+# Starts sweepline-apikey.service when the Xclipsen bot drops a /apikey request.
+# Installed by deploy/apikey/install.sh; see docs/BOT_DOCUMENTATION.md ("Hypixel API key rotation").
+[Unit]
+Description=Watch for Hypixel API key requests from the Xclipsen bot
+
+[Path]
+PathExists=/root/workspace/Xclipsen-Bot/data/apikey/request.json
+Unit=sweepline-apikey.service
+
+[Install]
+WantedBy=paths.target
