@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Apply a Hypixel API key requested through the Xclipsen bot's /apikey command.
+
+Runs as root from sweepline-apikey.service whenever sweepline-apikey.path sees
+<exchange dir>/request.json. It takes the request file (and deletes it at once),
+checks the key with Hypixel and only then backs up and rewrites HYPIXEL_API_KEY in
+Sweepline's and the bot's env files, recreates the Sweepline container and answers
+with result-<id>.json for the bot. The bot updates its own key in memory, so it is
+not restarted.
+
+The key is never logged and never written to the result file. The exchange folder
+is writable by the bot container, so every file operation there is done relative to
+an O_NOFOLLOW directory handle and never follows symlinks.
+
+All paths can be overridden with environment variables (see the defaults below).
+"""
+
+import datetime
+import json
+import os
+import re
+import secrets
+import shutil
+import stat
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+EXCHANGE_DIR = os.environ.get("APIKEY_EXCHANGE_DIR", "/root/workspace/Xclipsen-Bot/data/apikey")
+ENV_FILES = [
+    path for path in os.environ.get(
+        "APIKEY_ENV_FILES", "/etc/foraging-guide/env:/root/workspace/Xclipsen-Bot/.env"
+    ).split(":") if path
+]
+SWEEPLINE_COMPOSE_FILE = os.environ.get("SWEEPLINE_COMPOSE_FILE", "/root/workspace/foraging-guide/docker-compose.yml")
+SWEEPLINE_SERVICE = os.environ.get("SWEEPLINE_SERVICE", "web")
+SWEEPLINE_HEALTH_URL = os.environ.get("SWEEPLINE_HEALTH_URL", "http://127.0.0.1:3040/api/health")
+BACKUP_ROOT = os.environ.get("APIKEY_BACKUP_ROOT", "/root/Backups")
+STATE_DIR = os.environ.get("APIKEY_STATE_DIR", "/var/lib/sweepline-apikey")
+BOT_UID = int(os.environ.get("APIKEY_BOT_UID", "1000"))
+BOT_GID = int(os.environ.get("APIKEY_BOT_GID", "1000"))
+# Any endpoint that needs a key; only the HTTP status (and rate limit headers) are looked at.
+HYPIXEL_CHECK_URL = "https://api.hypixel.net/v2/skyblock/profiles?uuid=991c3b1a1f7e4011bb379573319f39de"
+
+REQUEST_NAME = "request.json"
+MAX_REQUEST_BYTES = 4096
+MAX_REQUEST_AGE_S = 5 * 60
+RATE_LIMIT_MAX = 3
+RATE_LIMIT_WINDOW_S = 10 * 60
+STALE_FILE_AGE_S = 10 * 60
+HYPIXEL_TIMEOUT_S = 10
+COMPOSE_TIMEOUT_S = 40
+HEALTH_WAIT_S = 30
+
+ID_RE = re.compile(r"^[0-9a-f]{32}$")
+KEY_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+ENV_LINE_RE = re.compile(r"^(\s*(?:export\s+)?)HYPIXEL_API_KEY\s*=")
+
+_secret = None  # the key of the current request, scrubbed from every log line
+
+
+def log(message):
+    text = str(message)
+    if _secret:
+        text = text.replace(_secret, "***").replace(_secret.replace("-", ""), "***")
+    print(text, flush=True)
+
+
+class Outcome(Exception):
+    def __init__(self, status, **details):
+        super().__init__(status)
+        self.status = status
+        self.details = details
+
+
+def open_exchange_dir():
+    try:
+        dfd = os.open(EXCHANGE_DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None
+    info = os.fstat(dfd)
+    if info.st_uid not in (0, BOT_UID) or info.st_mode & stat.S_IWOTH:
+        os.close(dfd)
+        raise SystemExit(f"refusing {EXCHANGE_DIR}: unexpected owner or world-writable")
+    return dfd
+
+
+def remove_stale_files(dfd):
+    cutoff = time.time() - STALE_FILE_AGE_S
+    for name in os.listdir(dfd):
+        if not (name.startswith("result-") or name.startswith(".request-") or name.startswith(".result-")):
+            continue
+        try:
+            if os.stat(name, dir_fd=dfd, follow_symlinks=False).st_mtime < cutoff:
+                os.unlink(name, dir_fd=dfd)
+        except FileNotFoundError:
+            pass
+
+
+def take_request(dfd):
+    """Reads request.json and deletes it right away. Returns the raw bytes or None."""
+    try:
+        fd = os.open(REQUEST_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        # A symlink or something else that is not a plain file: drop it unread.
+        os.unlink(REQUEST_NAME, dir_fd=dfd)
+        log("dropped request.json: not a regular file")
+        return None
+    try:
+        info = os.fstat(fd)
+        data = os.read(fd, MAX_REQUEST_BYTES + 1) if stat.S_ISREG(info.st_mode) else b""
+    finally:
+        os.close(fd)
+        try:
+            os.unlink(REQUEST_NAME, dir_fd=dfd)
+        except FileNotFoundError:
+            pass
+    if not stat.S_ISREG(info.st_mode) or len(data) > MAX_REQUEST_BYTES:
+        log("dropped request.json: not a regular file or too large")
+        return None
+    return data
+
+
+def write_result(dfd, request_id, result):
+    payload = json.dumps({"id": request_id, **result, "finishedAt": now_iso()}).encode()
+    temp_name = f".result-{request_id}.{secrets.token_hex(4)}.tmp"
+    fd = os.open(temp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=dfd)
+    try:
+        os.fchown(fd, BOT_UID, BOT_GID)
+        os.write(fd, payload)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.rename(temp_name, f"result-{request_id}.json", src_dir_fd=dfd, dst_dir_fd=dfd)
+
+
+def now_iso():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def parse_request(raw):
+    try:
+        request = json.loads(raw)
+    except ValueError:
+        return None, None
+    if not isinstance(request, dict) or not isinstance(request.get("id"), str) or not ID_RE.match(request["id"]):
+        return None, None
+    return request["id"], request
+
+
+def check_request(request):
+    global _secret
+    key = request.get("key")
+    if request.get("version") != 1 or not isinstance(key, str) or not KEY_RE.match(key):
+        raise Outcome("bad_request")
+    _secret = key
+    try:
+        requested_at = datetime.datetime.fromisoformat(str(request.get("requestedAt", "")).replace("Z", "+00:00"))
+        age = time.time() - requested_at.timestamp()
+    except ValueError:
+        raise Outcome("bad_request")
+    if age > MAX_REQUEST_AGE_S or age < -60:
+        raise Outcome("expired")
+    return key
+
+
+def take_rate_limit_slot():
+    os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+    path = os.path.join(STATE_DIR, "attempts.json")
+    now = time.time()
+    try:
+        with open(path) as handle:
+            attempts = [float(value) for value in json.load(handle)]
+    except (FileNotFoundError, ValueError, TypeError):
+        attempts = []
+    attempts = [value for value in attempts if now - value < RATE_LIMIT_WINDOW_S]
+    if len(attempts) >= RATE_LIMIT_MAX:
+        raise Outcome("rate_limited")
+    attempts.append(now)
+    temp_path = f"{path}.tmp"
+    with open(temp_path, "w") as handle:
+        json.dump(attempts, handle)
+    os.replace(temp_path, path)
+
+
+def check_with_hypixel(key):
+    request = urllib.request.Request(
+        HYPIXEL_CHECK_URL,
+        headers={"API-Key": key, "User-Agent": "sweepline-apikey-apply"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=HYPIXEL_TIMEOUT_S) as response:
+            status, headers = response.status, response.headers
+    except urllib.error.HTTPError as error:
+        status, headers = error.code, error.headers
+    except (urllib.error.URLError, OSError) as error:
+        log(f"Hypixel unreachable: {type(error).__name__}")
+        raise Outcome("hypixel_unavailable")
+    limit = headers.get("RateLimit-Limit") if headers else None
+    log(f"Hypixel answered {status} (RateLimit-Limit: {limit or 'none'})")
+    if status == 200:
+        return
+    if status == 403:
+        raise Outcome("invalid_key", httpStatus=status)
+    if status == 429:
+        raise Outcome("hypixel_throttled", httpStatus=status)
+    raise Outcome("hypixel_unavailable", httpStatus=status)
+
+
+def backup_env_files():
+    target = os.path.join(BACKUP_ROOT, f"apikey-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}")
+    os.makedirs(BACKUP_ROOT, mode=0o700, exist_ok=True)
+    os.makedirs(target, mode=0o700)
+    backups = {}
+    for index, path in enumerate(ENV_FILES):
+        destination = os.path.join(target, f"{index}-{path.strip('/').replace('/', '_')}")
+        shutil.copy2(path, destination)
+        os.chmod(destination, 0o600)
+        backups[path] = destination
+    log(f"backed up {len(backups)} env file(s) to {target}")
+    return backups
+
+
+def replace_key_line(text, key):
+    lines = text.splitlines(keepends=True)
+    replaced = False
+    for index, line in enumerate(lines):
+        match = ENV_LINE_RE.match(line)
+        if match:
+            newline = "\n" if line.endswith("\n") else ""
+            lines[index] = f"{match.group(1)}HYPIXEL_API_KEY={key}{newline}"
+            replaced = True
+    if not replaced:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        lines.append(f"HYPIXEL_API_KEY={key}\n")
+    return "".join(lines)
+
+
+def write_file_atomically(path, content, like):
+    directory = os.path.dirname(path)
+    temp_path = os.path.join(directory, f".{os.path.basename(path)}.{secrets.token_hex(4)}.tmp")
+    fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, stat.S_IMODE(like.st_mode))
+    try:
+        os.fchown(fd, like.st_uid, like.st_gid)
+        os.fchmod(fd, stat.S_IMODE(like.st_mode))
+        os.write(fd, content.encode())
+        os.fsync(fd)
+        os.close(fd)
+        os.rename(temp_path, path)
+    except BaseException:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            os.unlink(temp_path)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def swap_env_files(key, backups):
+    written = []
+    try:
+        for path in ENV_FILES:
+            info = os.stat(path)
+            with open(path) as handle:
+                content = handle.read()
+            write_file_atomically(path, replace_key_line(content, key), info)
+            written.append(path)
+    except Exception as error:
+        log(f"writing env files failed ({type(error).__name__}); restoring {len(written)} file(s)")
+        for path in written:
+            with open(backups[path]) as handle:
+                write_file_atomically(path, handle.read(), os.stat(path))
+        raise Outcome("internal_error")
+    log(f"updated HYPIXEL_API_KEY in {len(written)} env file(s)")
+
+
+def recreate_sweepline():
+    try:
+        completed = subprocess.run(
+            ["docker", "compose", "-f", SWEEPLINE_COMPOSE_FILE, "up", "-d", "--no-build", "--no-deps",
+             "--force-recreate", SWEEPLINE_SERVICE],
+            capture_output=True, text=True, timeout=COMPOSE_TIMEOUT_S, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        log(f"docker compose failed: {type(error).__name__}")
+        return False
+    log(f"docker compose up exited with {completed.returncode}")
+    return completed.returncode == 0
+
+
+def wait_for_sweepline_health():
+    deadline = time.monotonic() + HEALTH_WAIT_S
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(SWEEPLINE_HEALTH_URL, timeout=5) as response:
+                health = json.load(response)
+            if health.get("ok") is True and health.get("hypixelKeyConfigured") is True:
+                log("Sweepline health OK (hypixelKeyConfigured: true)")
+                return True
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
+        time.sleep(2)
+    log(f"Sweepline not healthy after {HEALTH_WAIT_S}s")
+    return False
+
+
+def apply(request):
+    key = check_request(request)
+    take_rate_limit_slot()
+    check_with_hypixel(key)
+    backups = backup_env_files()
+    swap_env_files(key, backups)
+    healthy = recreate_sweepline() and wait_for_sweepline_health()
+    return {"status": "ok" if healthy else "restart_failed", "keySaved": True, "sweeplineHealthy": healthy}
+
+
+def main():
+    os.umask(0o077)
+    dfd = open_exchange_dir()
+    if dfd is None:
+        return 0
+    try:
+        remove_stale_files(dfd)
+        raw = take_request(dfd)
+        if raw is None:
+            return 0
+        request_id, request = parse_request(raw)
+        if request_id is None:
+            log("dropped request.json: unreadable or without a valid id")
+            return 0
+        log(f"request {request_id}: started")
+        try:
+            result = apply(request)
+        except Outcome as outcome:
+            result = {"status": outcome.status, "keySaved": False, **outcome.details}
+        except Exception as error:  # noqa: BLE001 - reported to the bot, details stay out of the log
+            log(f"request {request_id}: unexpected {type(error).__name__}")
+            result = {"status": "internal_error", "keySaved": False}
+        write_result(dfd, request_id, result)
+        log(f"request {request_id}: {result['status']}")
+        return 0
+    finally:
+        os.close(dfd)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

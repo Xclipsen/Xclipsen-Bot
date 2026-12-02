@@ -35,6 +35,7 @@ Detailed project documentation lives in `docs/BOT_DOCUMENTATION.md`.
 - Includes `/tts` to read messages aloud in a voice channel with a local text-to-speech service (no cloud API).
 - Includes `/music` to play YouTube videos and lofi / chill radio stations in a voice channel, controlled from a `#voice` channel with a live control panel.
 - Includes `/shitter add`, `/shitter query`, `/shitter remove`, and `/shitter list` for a guild-local IGN watchlist with reasons and optional screenshots, with linked-account fallback when no IGN is provided.
+- Includes the owner-only `/apikey` (bot DMs only) to replace the Hypixel API key of Sweepline and the bot through a modal; a host watcher (`deploy/apikey/`) checks the key with Hypixel before it is applied.
 - Persists booth state, tracked message IDs, and per-user farming stats in `data/state.json`.
 - Stores server configuration in `data/config.json`.
 - Stores shitter list entries in `data/shitter-list.json`.
@@ -78,6 +79,8 @@ All variables are read in `src/config/env.js`; `.env.example` is a template.
 - `DISCORD_CHANNEL_ID` - optional legacy default channel for first-time setup
 - `DISCORD_ROLE_ID` - optional legacy default role for first-time setup
 - `ADMIN_USER_IDS` - optional comma-separated Discord user IDs that can always use admin bot commands
+- `APIKEY_ALLOWED_USER_IDS` - Discord user IDs that may use `/apikey`; unset means only the bot owner (`885542911511515146`, Discord user `xclipsen`), an empty value switches the command off
+- `APIKEY_EXCHANGE_DIR` / `APIKEY_RESULT_TIMEOUT_SECONDS` - exchange folder with the host watcher (default `data/apikey`) and how long `/apikey` waits for its answer (default `90`)
 - `CHECK_INTERVAL_MINUTES` - interval for election and mayor checks
 - `MOD_UPDATE_CHECK_MINUTES` - interval for GitHub mod update checks
 - `STATUS_UPDATE_MINUTES` - interval for status embed updates
@@ -263,6 +266,10 @@ Only members with `Manage Server` or a whitelisted `ADMIN_USER_IDS` entry can us
 - A Spotify track link is matched right away. Albums, playlists and artists (their top 10 tracks) are queued at once as Spotify items ("📃 **Max** queued Spotify playlist **Name** (37 tracks)") and each is matched only right before it plays, in a background lookup slot (it waits for a free slot instead of failing). Skip, stop or the bot leaving cancels a running search and kills its yt-dlp process; pause pressed meanwhile applies once the track plays. A track without a match is skipped with a short public note naming the reason (no good match, search timed out, YouTube unreachable); after three failures in a row the following unmatched Spotify tracks are skipped with one summary and playback goes on with the next playable track. The match is kept on the item, so loops, `/music continue` and saved playlists reuse it instead of searching again.
 - The panel, queue, now playing and playlists show Spotify items as "🟢 Artist - Title", linked to Spotify.
 - Works without credentials: the bot then reads Spotify's public embed page, which lists at most 100 tracks of a playlist or album (also Spotify's own editorial playlists). With `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` (an app at developer.spotify.com, Client Credentials flow) it uses the Web API first, which pages through long albums; since 2026 new apps no longer get playlist items or artist top tracks there, and the bot falls back to the embed page for those. The queue limit of 100 still applies. The embed page is not an official API and may change.
+
+## Hypixel API Key Rotation
+
+`/apikey` (only in a DM with the bot, only for `APIKEY_ALLOWED_USER_IDS`) opens a modal for a new Hypixel API key. The bot writes it to `data/apikey/request.json` (0600) and waits for the host watcher, which checks the key with Hypixel and only then replaces `HYPIXEL_API_KEY` in Sweepline's `/etc/foraging-guide/env` and the bot's `.env`, recreates the Sweepline container and answers with a result file. The bot then uses the new key without a restart. All replies are ephemeral, the key is never logged, and there are at most 3 attempts per 10 minutes. Install the watcher once with `sudo deploy/apikey/install.sh`; details in `docs/BOT_DOCUMENTATION.md`.
 
 ## Help
 

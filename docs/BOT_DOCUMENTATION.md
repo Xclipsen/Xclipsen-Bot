@@ -90,7 +90,12 @@ Important: the schedule is calculated locally, not fetched from Hypixel. Weather
 - The dashboard lists the events per island with item icons; pings show the island icon and the event's item icon as thumbnail (Better Together uses the party hat).
 - Channel, roles and the role panel are configured under `/setup` → Mining Events.
 
-### 10. Testing and Simulation
+### 10. Hypixel API Key Rotation
+
+- `/apikey` replaces the Hypixel API key for Sweepline (foraging.xclipsen.de) and the bot
+- owner-only and DM-only; the key goes through a modal and a host watcher, never through chat or logs
+
+### 11. Testing and Simulation
 
 - `/simulate custom` creates local election test states.
 - `/simulate clear` switches back to live API data.
@@ -525,6 +530,38 @@ Example:
 /test weather tier:EXTREME
 ```
 
+### Owner Commands
+
+#### `/apikey`
+
+Replaces the Hypixel API key of Sweepline and the bot. Not listed in `/help`.
+
+- Only available in a DM with the bot (global command with the `BotDM` context; it is not registered per server).
+- Only users in `APIKEY_ALLOWED_USER_IDS` may use it. Unset, that is the bot owner `885542911511515146` (Discord user `xclipsen`, owner of the bot application); an empty value switches the command off and unregisters it. The check runs for the command and again for the modal submit.
+- Opens a modal with one text field. All replies are ephemeral.
+- At most 3 attempts in 10 minutes (counted by the bot and again by the host watcher); malformed keys are refused before anything is written.
+
+Flow:
+
+1. The bot writes `data/apikey/request.json` (mode 0600, temp file plus rename) with `version`, a random `id`, `key`, `requestedBy` and `requestedAt`.
+2. `sweepline-apikey.path` on the host starts `sweepline-apikey.service`, which runs `/usr/local/sbin/sweepline-apikey-apply`. It deletes the request at once, drops requests older than 5 minutes and checks the key with one request to `/v2/skyblock/profiles` (only the HTTP status is used: 200 valid, 403 invalid, 429 throttled, anything else "Hypixel unavailable").
+3. Only for a valid key: backup of both env files to `/root/Backups/apikey-<date>/` (root only), atomic replacement of the `HYPIXEL_API_KEY` line in `/etc/foraging-guide/env` and `/root/workspace/Xclipsen-Bot/.env` (other lines, owner and mode stay unchanged), `docker compose up -d --no-build --no-deps --force-recreate web` for Sweepline and a check of `/api/health` (`hypixelKeyConfigured: true`).
+4. The watcher writes `data/apikey/result-<id>.json` (`status`, `keySaved`, `sweeplineHealthy`, never the key). The bot reads and deletes it, reports the outcome and, when `keySaved` is true, sets the new key in memory, so it needs no restart; its `.env` already holds the key for the next start.
+
+Results: `ok`, `restart_failed` (key saved, Sweepline not healthy), `invalid_key`, `hypixel_unavailable`, `hypixel_throttled`, `rate_limited`, `expired`, `bad_request`, `internal_error`. For every result except `ok` and `restart_failed` both env files stay unchanged. Without an answer within `APIKEY_RESULT_TIMEOUT_SECONDS` (default 90) the bot withdraws a request the watcher has not picked up yet.
+
+#### Installing the host watcher
+
+Once per server, as root, from the bot checkout in `/root/workspace/Xclipsen-Bot`:
+
+```bash
+sudo deploy/apikey/install.sh
+```
+
+It installs `deploy/apikey/sweepline-apikey-apply` to `/usr/local/sbin/` (0700), `sweepline-apikey.path` and `sweepline-apikey.service` to `/etc/systemd/system/`, creates `data/apikey/` (0700, uid 1000 = `node` in the bot image) and `/var/lib/sweepline-apikey/` (rate limit state) and runs `systemctl enable --now sweepline-apikey.path`. Re-run it after changing the files in `deploy/apikey/`. Logs: `journalctl -u sweepline-apikey.service` (request ids and results only).
+
+The exchange folder is writable by the bot container, so the script opens it with `O_NOFOLLOW`, works relative to that handle, never follows symlinks and refuses non-regular or oversized request files. The Sweepline container is the only one that is restarted; other services with their own Hypixel key (for example the mod backend) are not touched.
+
 ## Setup Flow
 
 ### Environment Setup
@@ -607,6 +644,7 @@ The full list is in `src/config/env.js`; `.env.example` contains a template.
 - `DISCORD_CHANNEL_ID`
 - `DISCORD_ROLE_ID`
 - `ADMIN_USER_IDS`
+- `APIKEY_ALLOWED_USER_IDS`, `APIKEY_EXCHANGE_DIR`, `APIKEY_RESULT_TIMEOUT_SECONDS` (see `/apikey`)
 
 ### Polling and Runtime
 
@@ -639,6 +677,7 @@ The bot persists data in the local `data/` directory:
 - `data/shitter-list.json`: guild-local shitter list entries
 - `data/mock-election.json`: local mock data for simulation mode
 - `data/namehistory-cache.json`: cached name histories (`NAMEHISTORY_CACHE_FILE_PATH`)
+- `data/apikey/`: short-lived `/apikey` request and result files shared with the host watcher (git-ignored)
 
 Minecraft links and Hideonleaf stats are stored in the mod backend, not in `data/`.
 
@@ -673,6 +712,7 @@ Minecraft links and Hideonleaf stats are stored in the mod backend, not in `data
 - `src/features/playerUuid.js`, `nameHistory.js`, `itemEmoji.js`, `gif.js`, `hideonleaf.js`: other player commands
 - `src/features/shitterList.js`, `accessControl.js`: moderation/watchlist logic and access checks
 - `src/features/help.js`, `pagedLists.js`, `simulation.js`: `/help`, paged list views, `/simulate`
+- `src/features/apiKey.js`: owner-only `/apikey` modal and the request/result exchange with the host watcher in `deploy/apikey/`
 
 ### Persistence
 
@@ -745,7 +785,7 @@ DISCORD_TOKEN=test-token npm run check
 
 ## Operational Notes
 
-- Slash commands are registered per guild on startup and when the bot joins a new guild.
+- Slash commands are registered per guild on startup and when the bot joins a new guild; the DM-only `/apikey` is registered once as a global command.
 - Restart the bot after changing `.env` or command definitions.
 - The event calendar is partly based on local schedule calculation, so future maintenance may be needed if Hypixel changes event timing.
 - The SkyBlock weather schedule is also calculated locally (XX:35–XX:55, EXTREME at 02:35, 05:35, … 23:35 UTC); verify it in-game after Hypixel updates.
