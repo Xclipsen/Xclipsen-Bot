@@ -1,12 +1,16 @@
+name: xclipsen-bot-testing
 services:
-  xclipsen-bot:
+  xclipsen-bot-testing:
     build:
       context: .
-    container_name: xclipsen-bot
+    image: xclipsen-bot-testing:local
+    container_name: xclipsen-bot-testing
     env_file:
       - .env
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?Set the separate testing bot token in .env}
     restart: unless-stopped
     volumes:
       - ./data:/app/data
     ports:
-      - "8767:8765"
+      - "127.0.0.1:8768:8765"

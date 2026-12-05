@@ -379,7 +379,12 @@ const linkCommand = new SlashCommandBuilder()
     .setDescription('Remove your backend link and all linked Minecraft usernames')
     .setRequired(false));
 
+const seasonCommand = new SlashCommandBuilder().setName('season').setDescription('Show current Harvest Feast in-season crops and their remaining time');
+const harvestFeastCommand = new SlashCommandBuilder().setName('harvestfeast').setDescription('Show Harvest Feast crops and upcoming rotations');
+
 const commands = [
+  seasonCommand,
+  harvestFeastCommand,
   helpCommand,
   setupCommand,
   simulateCommand,
@@ -406,6 +411,8 @@ const commands = [
 module.exports = {
   commands,
   commandNames: {
+    season: 'season',
+    harvestfeast: 'harvestfeast',
     help: 'help',
     setup: 'setup',
     simulate: 'simulate',

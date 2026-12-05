@@ -1,6 +1,6 @@
 const { MessageFlags } = require('discord.js');
 
-function createReactionRoleService({ client, store, ensureSetupAccess }) {
+function createReactionRoleService({ client, store, ensureSetupAccess, pagedLists }) {
   function isSnowflake(value) {
     return /^\d{16,20}$/.test(String(value || '').trim());
   }
@@ -61,7 +61,7 @@ function createReactionRoleService({ client, store, ensureSetupAccess }) {
       throw new Error('That reaction role binding already exists for this message and emoji.');
     }
 
-    await message.react(emojiInput).catch(() => null);
+    await message.react(emojiInput);
     store.setReactionRoleEntries(guildId, [
       ...existingEntries,
       {
@@ -164,10 +164,7 @@ function createReactionRoleService({ client, store, ensureSetupAccess }) {
 
     const subcommand = interaction.options.getSubcommand();
     if (subcommand === 'list') {
-      await interaction.reply({
-        content: buildReactionRoleSummary(interaction.guildId, { maxLength: 1900 }),
-        flags: MessageFlags.Ephemeral
-      });
+      await pagedLists.open(interaction, { title: 'Reaction Role Bindings', lines: getReactionRoleSummaryLines(interaction.guildId), guard: ensureSetupAccess, update: false });
       return;
     }
 
@@ -342,6 +339,12 @@ function createReactionRoleService({ client, store, ensureSetupAccess }) {
   }
 
   return {
+    async handleListPage(interaction) {
+      if (interaction.customId !== 'reaction-bindings-all') return false;
+      if (!(await ensureSetupAccess(interaction, 'reaction roles'))) return true;
+      await pagedLists.open(interaction, { title: 'Reaction Role Bindings', lines: getReactionRoleSummaryLines(interaction.guildId), guard: ensureSetupAccess, back: 'setup-view-reaction-roles' });
+      return true;
+    },
     buildReactionRoleSummary,
     handleReactionRoleCommand,
     resolveReactionRoleInputs,

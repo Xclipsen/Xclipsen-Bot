@@ -30,6 +30,9 @@ const { createTrophyFishingFeature } = require('./features/trophyFishing');
 const { createBestPestFeature } = require('./features/bestPest');
 const { createPestFarmingProfitFeature } = require('./features/pestFarmingProfit');
 
+const { createHarvestFeastFeature } = require('./features/harvestFeast');
+const harvestFeast = createHarvestFeastFeature();
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -47,7 +50,7 @@ const store = createStore({
   stateFilePath: env.STATE_FILE_PATH
 });
 
-const accessControl = createAccessControl(env.PRIVILEGED_USER_IDS);
+const accessControl = createAccessControl(env.PRIVILEGED_USER_IDS, store);
 const skyblock = createSkyblockUtils(env);
 const itemEmojis = createSkyblockItemEmojiUtils(env);
 const minecraft = createMinecraftUtils(env);
@@ -55,22 +58,32 @@ const modBackend = createModBackendClient(env);
 const minecraftFeatures = createMinecraftFeatures({ client, env, store, linkStore: modBackend });
 const mayorAlerts = createMayorAlerts({ client, env, store, skyblock });
 const modUpdates = createModUpdatesService({ client, store });
-const eventReminders = createEventRemindersService({ client, store, minecraft: minecraftFeatures, mayorAlerts });
+const eventReminders = createEventRemindersService({ client, store, minecraft: minecraftFeatures, mayorAlerts, feastProvider: harvestFeast });
 const miningEvents = createMiningEventsService({ client, store });
+const { createPagedLists } = require('./features/pagedLists');
+const pagedLists = createPagedLists();
 const reactionRoles = createReactionRoleService({
+  pagedLists,
   client,
   store,
-  ensureSetupAccess: accessControl.ensureSetupAccess
+  ensureSetupAccess: accessControl.ensureServerAccess
 });
 const setupHub = createSetupHub({
   store,
   ensureSetupAccess: accessControl.ensureSetupAccess,
+  ensureServerAccess: accessControl.ensureServerAccess,
   mayorAlerts,
   modUpdates,
   eventReminders,
   reactionRoles,
   interactionIds
 });
+const { createSetupEditor } = require('./features/setupHub/editor');
+const setupEditor = createSetupEditor({ store, accessControl, setupHub, mayorAlerts, modUpdates, pagedLists });
+
+const { createReactionEditor } = require('./features/setupHub/reactionEditor');
+const reactionEditor = createReactionEditor({ store, reactionRoles, accessControl, setupEditor });
+
 const catacombs = createCatacombsFeature({ env, minecraft, store });
 const itemEmoji = createItemEmojiFeature({ itemEmojis });
 const trophyFishing = createTrophyFishingFeature({ env, minecraft, store });
@@ -81,7 +94,7 @@ const help = createHelpFeature();
 const nameHistory = createNameHistoryFeature({ minecraft, store });
 const playerUuid = createPlayerUuidFeature({ minecraft, store });
 const shitterList = createShitterListFeature({
-  store,
+  pagedLists,  store,
   ensureSetupAccess: accessControl.ensureSetupAccess
 });
 const simulation = createSimulationFeature({ store });
@@ -222,6 +235,7 @@ client.once(Events.ClientReady, async (readyClient) => {
 
   for (const guild of readyClient.guilds.cache.values()) {
     await registerGuildCommands(guild);
+    await setupEditor.ensurePanels(guild);
   }
 
   await runElectionStateCheck();
@@ -256,6 +270,22 @@ client.on(Events.MessageCreate, async (message) => {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
+    if (await reactionEditor.handle(interaction)) return;
+    if (await pagedLists.handle(interaction)) return;
+    if (await reactionRoles.handleListPage(interaction)) return;
+    if (await shitterList.handlePagination(interaction)) return;
+    if (interaction.customId === 'mod-releases-all' && interaction.inGuild()) {
+      await interaction.deferReply({ flags: 64 });
+      const statuses = await modUpdates.fetchTrackedReleaseStatuses(interaction.guildId);
+      await pagedLists.open(interaction, { title: 'All tracked mod releases', lines: statuses.map(status => `**${status.fullName}**\n${status.repoUrl}\n${status.errorMessage || status.latestReleaseName || 'No release available'}\n${status.latestReleaseUrl || ''}`), update: false });
+      return;
+    }
+    if (await setupEditor.handle(interaction)) return;
+    if (interaction.isChatInputCommand() && [commandNames.season, commandNames.harvestfeast].includes(interaction.commandName)) {
+      await harvestFeast.handleCommand(interaction);
+      return;
+    }
+
     if (interaction.isAutocomplete() && interaction.commandName === commandNames.itememoji) {
       await itemEmoji.handleItemEmojiAutocomplete(interaction);
       return;

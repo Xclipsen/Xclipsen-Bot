@@ -1,10 +1,16 @@
 const { MessageFlags } = require('discord.js');
+const { pinRolePanel, moveTrackedPostsAfterPanels } = require('./rolePanels');
 
 const { createSetupHubRenderers } = require('./renderers');
 const { EVENT_DEFINITIONS } = require('../eventCalendar');
 const { MINING_EVENT_DEFINITIONS, getMiningEventDefinitionsForIsland, ISLAND_LABELS } = require('../miningEvents');
 
-function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eventReminders, reactionRoles, interactionIds }) {
+function createSetupHub({ store, ensureSetupAccess, ensureServerAccess = ensureSetupAccess, mayorAlerts, modUpdates, eventReminders, reactionRoles, interactionIds }) {
+  const panelWarnings = new Map();
+  async function pinPanel(message, guildId) {
+    const warning = await pinRolePanel(message);
+    if (warning) panelWarnings.set(guildId, [...(panelWarnings.get(guildId) || []), warning]);
+  }
   const renderers = createSetupHubRenderers({ store, reactionRoles, interactionIds });
   const {
     SETUP_VIEW_HOME_ID,
@@ -313,6 +319,9 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
       })
       .filter(Boolean);
 
+    const mayorRoleId = store.getGuildConfig(guild.id).roleId;
+    if (mayorRoleId) roleEntries.push({ key: 'mayor', label: 'Mayor Alerts', emoji: '👑', roleId: mayorRoleId, roleMention: `<@&${mayorRoleId}>` });
+
     if (roleEntries.length === 0) {
       throw new Error('Configure at least one event role before posting the role message.');
     }
@@ -337,6 +346,7 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
       }
     });
 
+    await pinPanel(message, guild.id);
     return message;
   }
 
@@ -450,6 +460,7 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
       { island: 'CRYSTAL_HOLLOWS', label: ISLAND_LABELS.CRYSTAL_HOLLOWS, stateKey: 'crystalRolePanelMessageId' }
     ];
 
+    let lastPanelId = null;
     for (const panel of islandPanels) {
       const roleEntries = getMiningEventDefinitionsForIsland(panel.island)
         .map((definition) => {
@@ -489,10 +500,14 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
           rolePanelChannelId: channel.id
         }
       });
+      await pinPanel(message, guild.id);
+      lastPanelId = message.id;
     }
+    if (lastPanelId) await moveTrackedPostsAfterPanels({ guild, store, section: 'miningEvents', channelId: channel.id, afterId: lastPanelId });
   }
 
   async function applyEventCalendarConfig(guild, channelId, rolePanelChannelId, eventRoles, options = {}) {
+    rolePanelChannelId = channelId;
     const existingConfig = store.getGuildConfig(guild.id);
     const existingState = store.getGuildRuntimeState(guild.id);
 
@@ -537,9 +552,12 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
   }
 
   async function postEventRoleMessageThenStatus(guild, channelId, roles) {
+    const config = store.getGuildConfig(guild.id);
+    channelId = config.eventReminders?.channelId || config.channelId || channelId;
     await mayorAlerts.deleteTrackedMessagesForGuild?.(guild.id);
     const message = await postEventRoleMessage(guild, channelId, roles);
     await mayorAlerts.refreshStatusForGuild(guild.id);
+    await moveTrackedPostsAfterPanels({ guild, store, section: 'eventReminders', channelId, afterId: message.id });
     return message;
   }
 
@@ -585,6 +603,7 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
     }
 
     if (interaction.customId === SETUP_VIEW_REACTION_ROLES_ID) {
+      if (!(await ensureServerAccess(interaction, 'reaction roles'))) return;
       await updateSetupView(interaction, renderers.createReactionRoleSetupEmbed(interaction.guild), renderers.createReactionRoleSetupComponents());
       return;
     }
@@ -595,6 +614,7 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
   }
 
   async function handleSetupActionButton(interaction) {
+    if ((interaction.customId.startsWith('setup-reaction-') || [SETUP_EVENT_REMINDERS_QUICK_SETUP_ID, SETUP_EVENT_REMINDERS_POST_ROLE_MESSAGE_ID, SETUP_MINING_EVENTS_QUICK_SETUP_ID, SETUP_MINING_EVENTS_POST_ROLE_MESSAGE_ID].includes(interaction.customId)) && !(await ensureServerAccess(interaction, 'reaction roles'))) return;
     if (!(await ensureSetupAccess(interaction, 'setup button'))) {
       return;
     }
@@ -862,7 +882,7 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
   }
 
   async function handleReactionRoleModalSubmit(interaction, mode) {
-    if (!(await ensureSetupAccess(interaction, 'reaction role form'))) {
+    if (!(await ensureServerAccess(interaction, 'reaction role form'))) {
       return;
     }
 
@@ -911,7 +931,7 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
   }
 
   async function handleReactionRolePurgeChannelModalSubmit(interaction) {
-    if (!(await ensureSetupAccess(interaction, 'reaction role purge form'))) {
+    if (!(await ensureServerAccess(interaction, 'reaction role purge form'))) {
       return;
     }
 
@@ -1119,6 +1139,14 @@ function createSetupHub({ store, ensureSetupAccess, mayorAlerts, modUpdates, eve
   }
 
   return {
+    takePanelWarnings(guildId) { const warnings = panelWarnings.get(guildId) || []; panelWarnings.delete(guildId); return warnings; },
+    applyEventCalendarConfig,
+    deleteExistingMiningEventRoleMessages,
+    resolveQuickSetupEventRoles,
+    resolveQuickSetupMiningEventRoles,
+    postMiningEventRoleMessages,
+    postEventRoleMessageThenStatus,
+    async showOverview(interaction) { await interaction.update({ content: null, embeds: [renderers.createSetupHubEmbed(interaction.guild)], components: renderers.createSetupComponents() }); },
     handleSetupCommand,
     handleSetupNavigationButton,
     handleSetupActionButton,

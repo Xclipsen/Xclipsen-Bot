@@ -85,94 +85,72 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
   }
 
   function createSetupHubEmbed(guild, note = null) {
-    const description = [
-      'Choose a category to manage server-specific bot settings.',
-      'Discord contains the current mayor alerts, mod update tracking, reaction roles, and shitter configuration.',
-      'Player Tools gives admins a quick overview of the user-facing Minecraft utility commands.'
-    ];
-    if (note) {
-      description.push('', note);
-    }
-
-    return new EmbedBuilder()
-      .setColor(0x3498db)
-      .setTitle('Setup Hub')
-      .setDescription(description.join('\n'))
-      .addFields(
-        { name: 'Discord', value: 'Mayor alerts, mod update posting, current status embeds, and reaction role management.', inline: false },
-        { name: 'Player Tools', value: 'UUID lookup, name history, catacombs, and shitter lookup reference.', inline: false },
-        { name: 'More Coming Soon', value: 'Use this hub as the central place for new bot modules later on.', inline: false }
-      )
-      .setFooter({ text: 'Use the buttons below to navigate.' });
-  }
-
-  function createDiscordSetupEmbed(guild, note = null) {
     const config = store.getGuildConfig(guild.id);
-    const shitterStats = getShitterStats(guild.id);
-    const description = [
-      'This section groups the current Discord-side bot configuration.',
-      'Open Mayor Alerts to control the shared calendar/status embed and mayor ping role.',
-      'Open Event Calendar to use the same calendar channel with event-specific ping roles.',
-      'Open Mining Events to ping Dwarven Mines and Crystal Hollows mining events.',
-      'Open Mod Updates to choose a release channel, optional ping role, and tracked GitHub repos.',
-      'Open Reaction Roles to manage message-based role toggles.',
-      'Open Shitter List to control who can add or remove shitter entries and store evidence screenshots.'
-    ];
-    if (note) {
-      description.push('', note);
-    }
+    const stats = getShitterStats(guild.id);
+    const calendar = config.eventReminders;
+    const mining = config.miningEvents;
+    const mods = config.modUpdates;
+    const sharedChannel = calendar.channelId || config.channelId;
+    const eventRoleCount = Object.values(calendar.roles).filter(Boolean).length;
+    const miningRoleCount = Object.values(mining.roles).filter(Boolean).length;
+    const pingCount = Number(config.mayorAlerts.pingElectionOpen) + Number(config.mayorAlerts.pingMayorChange);
+    const channel = id => id ? `<#${id}>` : 'No channel selected';
+    const role = id => id ? `<@&${id}>` : 'No ping role';
+    const status = (configured, incomplete = false) => configured ? '🟢 Configured' : incomplete ? '🟡 Finish setup' : '⚪ Not set up';
+    const nextSteps = [];
+    if (!sharedChannel) nextSteps.push('**Event Calendar** → choose a channel for the calendar and mayor status.');
+    if (sharedChannel && pingCount && !config.roleId) nextSteps.push('**Mayor Alerts** → choose a role to enable the selected pings.');
+    if (calendar.channelId && !eventRoleCount) nextSteps.push('**Event Calendar** → add event roles if you want reminder pings.');
+    if (mining.channelId && !miningRoleCount) nextSteps.push('**Mining Events** → use Quick Setup to configure event roles.');
+    if (mods.channelId && !mods.trackedRepos.length) nextSteps.push('**Mod Updates** → add a repository to start tracking releases.');
 
-    return new EmbedBuilder()
-      .setColor(0x3498db)
-      .setTitle('Setup Hub - Discord')
-      .setDescription(description.join('\n'))
+    const embed = new EmbedBuilder()
+      .setColor(nextSteps.length ? 0xe0a526 : 0x3498db)
+      .setTitle('Admin Overview')
+      .setAuthor({ name: guild.name })
+      .setDescription(['Choose a section to select channels and roles, rebuild bot posts or reset settings.', note].filter(Boolean).join('\n\n'))
       .addFields(
-        {
-          name: 'Mayor Alerts',
-          value: [
-            `Role: ${config.roleId ? `<@&${config.roleId}>` : 'Not configured'}`,
-            `Election ping: ${config.mayorAlerts.pingElectionOpen ? 'On' : 'Off'}`,
-            `Mayor change ping: ${config.mayorAlerts.pingMayorChange ? 'On' : 'Off'}`
-          ].join('\n'),
-          inline: false
-        },
         {
           name: 'Event Calendar',
-          value: [
-            `Shared Channel: ${config.eventReminders.channelId ? `<#${config.eventReminders.channelId}>` : 'Not configured'}`,
-            `Role Message Channel: ${config.eventReminders.rolePanelChannelId ? `<#${config.eventReminders.rolePanelChannelId}>` : 'Not configured'}`,
-            'Mayor status uses this same channel.',
-            buildEventRoleLines(config.eventReminders.roles)
-          ].join('\n'),
-          inline: false
+          value: `${status(Boolean(calendar.channelId))}\nCalendar: ${channel(calendar.channelId)}\nPing roles: ${eventRoleCount}/${EVENT_DEFINITIONS.length}\nRole panel: ${channel(calendar.rolePanelChannelId)}`,
+          inline: true
+        },
+        {
+          name: 'Mayor Alerts',
+          value: `${status(Boolean(sharedChannel && (!pingCount || config.roleId)), Boolean(sharedChannel || config.roleId))}\nStatus: ${channel(sharedChannel)}\n${role(config.roleId)}\nBooth ping: ${config.mayorAlerts.pingElectionOpen ? 'On' : 'Off'} · Mayor ping: ${config.mayorAlerts.pingMayorChange ? 'On' : 'Off'}`,
+          inline: true
         },
         {
           name: 'Mining Events',
-          value: `Channel: ${config.miningEvents.channelId ? `<#${config.miningEvents.channelId}>` : 'Not configured'}\nRoles configured: ${Object.values(config.miningEvents.roles).filter(Boolean).length}`,
-          inline: false
+          value: `${status(Boolean(mining.channelId && miningRoleCount), Boolean(mining.channelId || miningRoleCount))}\n${channel(mining.channelId)}\nPing roles: ${miningRoleCount}`,
+          inline: true
         },
         {
           name: 'Mod Updates',
-          value: [
-            `Channel: ${config.modUpdates.channelId ? `<#${config.modUpdates.channelId}>` : 'Not configured'}`,
-            `Role: ${config.modUpdates.roleId ? `<@&${config.modUpdates.roleId}>` : 'Not configured'}`,
-            `Tracked repos: ${config.modUpdates.trackedRepos.length}`
-          ].join('\n'),
-          inline: false
+          value: `${status(Boolean(mods.channelId && mods.trackedRepos.length), Boolean(mods.channelId))}\n${channel(mods.channelId)}\nRepositories: ${mods.trackedRepos.length}\n${mods.roleId ? role(mods.roleId) : 'Pings off'}`,
+          inline: true
         },
-        { name: 'Reaction Roles', value: `${config.reactionRoles.length} binding(s) configured`, inline: false },
+        {
+          name: 'Reaction Roles',
+          value: `${config.reactionRoles.length} bindings\nAcross ${new Set(config.reactionRoles.map(binding => binding.messageId).filter(Boolean)).size} messages\nManage roles assigned through reactions.`,
+          inline: true
+        },
         {
           name: 'Shitter List',
-          value: `Active names: ${shitterStats.activeNames}\nActive entries: ${shitterStats.activeEntries}\nEvidence per entry: up to 5 screenshots`,
-          inline: false
+          value: `${stats.activeNames} active names · ${stats.activeEntries} entries\nAllowed roles: ${config.shitterPermissions.allowedRoleIds.length || 'Everyone'}\nBlocked: ${config.shitterPermissions.blockedUserIds.length} users · ${config.shitterPermissions.blockedRoleIds.length} roles`,
+          inline: true
         },
         {
-          name: 'Shitter Permissions',
-          value: `Blocked users: ${config.shitterPermissions.blockedUserIds.length}\nBlocked roles: ${config.shitterPermissions.blockedRoleIds.length}\nAllowed roles: ${config.shitterPermissions.allowedRoleIds.length || 'Everyone'}`,
-          inline: false
+          name: nextSteps.length ? 'Next steps' : 'Manage your server',
+          value: nextSteps.length ? nextSteps.map((step, index) => `${index + 1}. ${step}`).join('\n') : 'Choose a section to adjust settings, or open Player Tools for the command guide.'
         }
       )
-      .setFooter({ text: 'Pick a Discord settings category.' });
+      .setFooter({ text: `${guild.client?.user?.username || 'Bot'} • Saved configuration • Only visible to you` });
+    return embed;
+  }
+
+  function createDiscordSetupEmbed(guild, note = null) {
+    return createSetupHubEmbed(guild, note);
   }
 
   function createModUpdatesSetupEmbed(guild, releaseStatuses, note = null) {
@@ -189,7 +167,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
 
     const embed = new EmbedBuilder()
       .setColor(0x3498db)
-      .setTitle('Setup Hub - Discord - Mod Updates')
+      .setTitle('Admin • Mod Updates')
       .setDescription(description.join('\n'))
       .setFooter({ text: 'Refresh to fetch the newest release data from GitHub.' });
 
@@ -213,7 +191,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
       return embed;
     }
 
-    for (const status of releaseStatuses.slice(0, 25)) {
+    for (const status of releaseStatuses.slice(0, 5)) {
       embed.addFields({
         name: status.fullName,
         value: buildModUpdateFieldValue(status),
@@ -221,6 +199,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
       });
     }
 
+    if (releaseStatuses.length > 5) embed.setFooter({ text: 'Use View all releases to browse every repository.' });
     return embed;
   }
 
@@ -239,7 +218,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
 
     return new EmbedBuilder()
       .setColor(0x1abc9c)
-      .setTitle('Setup Hub - Discord - Event Calendar')
+      .setTitle('Admin • Event Calendar')
       .setDescription(description.join('\n'))
       .addFields({
         name: 'Configuration',
@@ -274,7 +253,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
 
     return new EmbedBuilder()
       .setColor(0x2ecc71)
-      .setTitle('Setup Hub - Discord - Mining Events')
+      .setTitle('Admin • Mining Events')
       .setDescription(description.join('\n'))
       .addFields(
         {
@@ -299,7 +278,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
         new ButtonBuilder().setCustomId(SETUP_MINING_EVENTS_POST_ROLE_MESSAGE_ID).setLabel('Rebuild Role Panels').setStyle(ButtonStyle.Secondary)
       ),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Back').setStyle(ButtonStyle.Secondary)
+        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Admin Overview').setStyle(ButtonStyle.Secondary)
       )
     ];
   }
@@ -331,7 +310,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
 
     return new EmbedBuilder()
       .setColor(0x3498db)
-      .setTitle('Setup Hub - Player Tools')
+      .setTitle('Admin • Player Tools')
       .setDescription(description.join('\n'))
       .addFields(
         ...(playerToolsSection
@@ -371,7 +350,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
 
     return new EmbedBuilder()
       .setColor(0x3498db)
-      .setTitle('Setup Hub - Discord - Shitter List')
+      .setTitle('Admin • Shitter List')
       .setDescription(description.join('\n'))
       .addFields(
         { name: 'Blocked Users', value: formatMentionList(permissions.blockedUserIds, 'user'), inline: false },
@@ -393,7 +372,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
 
     return new EmbedBuilder()
       .setColor(0x3498db)
-      .setTitle('Setup Hub - Discord - Reaction Roles')
+      .setTitle('Admin • Reaction Roles')
       .setDescription(description.join('\n'))
       .addFields({ name: 'Current Bindings', value: reactionRoles.buildReactionRoleSummary(guild.id, { maxLength: 900, maxLines: 10 }), inline: false })
       .setFooter({ text: 'Add or remove bindings with the buttons below.' });
@@ -412,7 +391,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
 
     return new EmbedBuilder()
       .setColor(0x3498db)
-      .setTitle('Setup Hub - Discord - Mayor Alerts')
+      .setTitle('Admin • Mayor Alerts')
       .setDescription(description.join('\n'))
       .addFields(
         { name: 'Calendar Channel', value: sharedChannelId ? `<#${sharedChannelId}>` : 'Not configured in Event Calendar', inline: true },
@@ -424,41 +403,35 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
   }
 
   function createSetupComponents() {
+    const button = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder()
+      .setCustomId(id).setLabel(label).setStyle(style);
     return [
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Discord').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId(SETUP_VIEW_PLAYER_TOOLS_ID).setLabel('Player Tools').setStyle(ButtonStyle.Secondary)
+        button(SETUP_VIEW_EVENT_REMINDERS_ID, 'Event Calendar', ButtonStyle.Primary),
+        button(SETUP_VIEW_MAYOR_ID, 'Mayor Alerts'),
+        button(SETUP_VIEW_MINING_EVENTS_ID, 'Mining Events')
       ),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('setup-placeholder-more').setLabel('More Soon').setStyle(ButtonStyle.Secondary).setDisabled(true)
+        button(SETUP_VIEW_MOD_UPDATES_ID, 'Mod Updates'),
+        button(SETUP_VIEW_REACTION_ROLES_ID, 'Reaction Roles'),
+        button(SETUP_VIEW_SHITTER_ID, 'Shitter List')
+      ),
+      new ActionRowBuilder().addComponents(
+        button('admin:open:access:userIds', 'Bot Access'),
+        button(SETUP_VIEW_PLAYER_TOOLS_ID, 'Player Tools'),
+        button(SETUP_VIEW_HOME_ID, 'Refresh overview')
       )
     ];
   }
 
   function createPlayerToolsComponents() {
-    return [
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_HOME_ID).setLabel('Back').setStyle(ButtonStyle.Secondary)
-      )
-    ];
+    return [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(SETUP_VIEW_HOME_ID).setLabel('Admin Overview').setStyle(ButtonStyle.Secondary)
+    )];
   }
 
   function createDiscordSetupComponents() {
-    return [
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_MAYOR_ID).setLabel('Mayor Alerts').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId(SETUP_VIEW_EVENT_REMINDERS_ID).setLabel('Event Calendar').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId(SETUP_VIEW_MOD_UPDATES_ID).setLabel('Mod Updates').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId(SETUP_VIEW_MINING_EVENTS_ID).setLabel('Mining Events').setStyle(ButtonStyle.Secondary)
-      ),
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_REACTION_ROLES_ID).setLabel('Reaction Roles').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId(SETUP_VIEW_SHITTER_ID).setLabel('Shitter List').setStyle(ButtonStyle.Secondary)
-      ),
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_HOME_ID).setLabel('Back').setStyle(ButtonStyle.Secondary)
-      )
-    ];
+    return createSetupComponents();
   }
 
   function createShitterSetupComponents() {
@@ -467,7 +440,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
         new ButtonBuilder().setCustomId(SETUP_SHITTER_MODAL_ID).setLabel('Edit Permissions').setStyle(ButtonStyle.Primary)
       ),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Back').setStyle(ButtonStyle.Secondary)
+        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Admin Overview').setStyle(ButtonStyle.Secondary)
       )
     ];
   }
@@ -493,13 +466,14 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
           .setStyle(mayorAlerts.pingMayorChange ? ButtonStyle.Success : ButtonStyle.Secondary)
       ),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Back').setStyle(ButtonStyle.Secondary)
+        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Admin Overview').setStyle(ButtonStyle.Secondary)
       )
     ];
   }
 
   function createReactionRoleSetupComponents() {
     return [
+      new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('reaction-bindings-all').setLabel('View all bindings').setStyle(ButtonStyle.Primary)),
       new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(SETUP_REACTION_ADD_MODAL_ID).setLabel('Add Binding').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId(SETUP_REACTION_REMOVE_MODAL_ID).setLabel('Remove Binding').setStyle(ButtonStyle.Danger)
@@ -509,20 +483,21 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
         new ButtonBuilder().setCustomId(SETUP_REACTION_PURGE_ALL_ID).setLabel('Purge All').setStyle(ButtonStyle.Danger)
       ),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Back').setStyle(ButtonStyle.Secondary)
+        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Admin Overview').setStyle(ButtonStyle.Secondary)
       )
     ];
   }
 
   function createModUpdatesSetupComponents() {
     return [
+      new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('mod-releases-all').setLabel('View all releases').setStyle(ButtonStyle.Secondary)),
       new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(SETUP_MOD_UPDATES_MODAL_ID).setLabel('Edit Config').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId(SETUP_MOD_UPDATES_REFRESH_ID).setLabel('Refresh').setStyle(ButtonStyle.Success),
         new ButtonBuilder().setCustomId(SETUP_MOD_UPDATES_TEST_ID).setLabel('Test Ping').setStyle(ButtonStyle.Secondary)
       ),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Back').setStyle(ButtonStyle.Secondary)
+        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Admin Overview').setStyle(ButtonStyle.Secondary)
       )
     ];
   }
@@ -535,7 +510,7 @@ function createSetupHubRenderers({ store, reactionRoles, interactionIds }) {
         new ButtonBuilder().setCustomId(SETUP_EVENT_REMINDERS_POST_ROLE_MESSAGE_ID).setLabel('Post Role Message').setStyle(ButtonStyle.Secondary)
       ),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Back').setStyle(ButtonStyle.Secondary)
+        new ButtonBuilder().setCustomId(SETUP_VIEW_DISCORD_ID).setLabel('Admin Overview').setStyle(ButtonStyle.Secondary)
       )
     ];
   }

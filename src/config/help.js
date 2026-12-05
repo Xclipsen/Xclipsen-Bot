@@ -41,6 +41,16 @@ const helpSections = [
     summary: 'Minecraft lookups and quick media utilities anyone can use.',
     commands: [
       {
+        command: '/season',
+        description: 'Show the four current in-season crops and their remaining time.',
+        example: '/season'
+      },
+      {
+        command: '/harvestfeast',
+        description: 'Show current Feast crops and upcoming rotations from EliteSkyBlock.',
+        example: '/harvestfeast'
+      },
+      {
         command: '/uuid [player:<ign>]',
         description: 'Look up a Mojang UUID and percentile-style UUID ranking, or use your linked IGN.',
         example: '/uuid'

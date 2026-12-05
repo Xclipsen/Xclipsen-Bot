@@ -10,7 +10,7 @@ const {
   formatScheduleDuration
 } = require('./eventCalendar');
 
-function createEventRemindersService({ client, store, minecraft = null, mayorAlerts = null }) {
+function createEventRemindersService({ client, store, minecraft = null, mayorAlerts = null, feastProvider = null, nowFn = Date.now, scheduleProvider = getAllEventSchedules }) {
   async function loadElectionDataForSchedules({ logErrors = true } = {}) {
     const cachedElectionData = mayorAlerts?.getCachedElectionData?.();
     if (cachedElectionData) {
@@ -32,12 +32,14 @@ function createEventRemindersService({ client, store, minecraft = null, mayorAle
   }
 
   async function checkForReminders() {
-    const now = Date.now();
+    const now = nowFn();
     const electionData = await loadElectionDataForSchedules();
-    const schedules = getAllEventSchedules(now, {
+    const schedules = scheduleProvider(now, {
       mayor: electionData?.mayor || null,
       mayorFetchedAt: mayorAlerts?.getCachedElectionDataFetchedAt?.() ?? null
     });
+
+    const feast = (schedules.grandFeast?.isActive || schedules.harvestFeast?.isActive) ? await feastProvider?.getCurrent().catch(() => null) : null;
 
     for (const guildId of store.getEventReminderConfiguredGuildIds()) {
       try {
@@ -54,11 +56,29 @@ function createEventRemindersService({ client, store, minecraft = null, mayorAle
           }
 
           const lastSent = store.getGuildRuntimeState(guildId).eventReminders.lastSentStarts[definition.key] ?? null;
+          const isFeast = ['grandFeast', 'harvestFeast'].includes(definition.key);
+          const currentFeast = isFeast && feast?.available && feast.grand === (definition.key === 'grandFeast') ? feast : null;
+          const previous = store.getGuildRuntimeState(guildId).eventReminders.feastRotations?.[definition.key];
+          const signature = currentFeast ? [...currentFeast.crops].sort().join('|') : null;
+          const rememberCrops = () => {
+            if (!signature) return;
+            const state = store.getGuildRuntimeState(guildId).eventReminders;
+            store.setGuildRuntimeState(guildId, { eventReminders: { ...state, feastRotations: { ...state.feastRotations, [definition.key]: { signature, windowStartAt: schedule.windowStartAt } } } });
+          };
           if (lastSent === schedule.windowStartAt) {
-            continue;
+            if (!signature) continue;
+            if (!previous || previous.windowStartAt !== schedule.windowStartAt) {
+              // Upgrade existing reminders with crop data without pinging the role again.
+              const existing = await findExistingEventReminderMessage(guildId, channel, definition.key);
+              if (existing) await existing.edit({ embeds: [createEventReminderEmbed(definition, schedule, currentFeast)], allowedMentions: { parse: [] } });
+              rememberCrops();
+              continue;
+            }
+            if (previous.signature === signature) continue;
           }
 
-          await sendEventReminder(guildId, channel, definition, schedule, config.roles[definition.key]);
+          await sendEventReminder(guildId, channel, definition, schedule, config.roles[definition.key], { feast: currentFeast, cropsChanged: lastSent === schedule.windowStartAt });
+          rememberCrops();
           statusChanged = true;
 
           const runtimeState = store.getGuildRuntimeState(guildId).eventReminders;
@@ -89,20 +109,19 @@ function createEventRemindersService({ client, store, minecraft = null, mayorAle
       await existingMessage.delete().catch(() => null);
     }
 
-    const content = roleId
-      ? [`<@&${roleId}>`, getReminderStatusLine(definition)].join('\n')
-      : getReminderStatusLine(definition);
+    const statusLine = options.cropsChanged ? `${definition.label}: new in-season crops are available.` : getReminderStatusLine(definition);
+    const content = roleId ? [`<@&${roleId}>`, statusLine].join('\n') : statusLine;
 
     const sentMessage = await channel.send({
       content,
-      embeds: [createEventReminderEmbed(definition, schedule)],
+      embeds: [createEventReminderEmbed(definition, schedule, options.feast)],
       allowedMentions: roleId ? { roles: [roleId] } : { parse: [] }
     });
 
     await minecraft?.sendEventMessage?.(
       definition.key,
       definition.label,
-      getReminderStatusLine(definition),
+      statusLine,
       { isTest: options.isTest === true }
     );
 
@@ -141,7 +160,8 @@ function createEventRemindersService({ client, store, minecraft = null, mayorAle
       isActive: true
     };
 
-    await sendEventReminder(guildId, channel, definition, schedule, config.roles[definition.key], { isTest: true });
+    const feast = ['grandFeast', 'harvestFeast'].includes(eventKey) ? await feastProvider?.getCurrent().catch(() => null) : null;
+    await sendEventReminder(guildId, channel, definition, schedule, config.roles[definition.key], { isTest: true, feast: feast?.available && feast.grand === (eventKey === 'grandFeast') ? feast : null });
   }
 
   async function getReminderChannel(guildId) {
@@ -259,7 +279,7 @@ function isEventReminderMessage(message, clientUserId, definition) {
   return typeof message.content === 'string' && message.content.includes(`${definition.label} is active now.`);
 }
 
-function createEventReminderEmbed(definition, schedule) {
+function createEventReminderEmbed(definition, schedule, feast = null) {
   const displayStartAt = getDisplayStartAt(schedule);
   const displayEndAt = getDisplayEndAt(schedule);
   const lines = [];
@@ -285,11 +305,20 @@ function createEventReminderEmbed(definition, schedule) {
     lines.push('Schedule depends on mayor election data.');
   }
 
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(definition.color)
     .setTitle(`${definition.emoji} ${definition.label} is ACTIVE`)
     .setDescription(lines.join('\n'))
     .setTimestamp();
+  if (['grandFeast', 'harvestFeast'].includes(definition.key)) {
+    if (feast?.available) {
+      embed.addFields(
+        { name: 'In-season crops', value: `${feast.crops.join(', ')}\nUntil <t:${Math.floor(feast.until / 1000)}:R>` },
+        { name: 'Upcoming crops', value: feast.upcoming.length ? feast.upcoming.map(([at, crops]) => `<t:${Math.floor(at / 1000)}:R>: ${crops.join(', ')}`).join('\n') : 'No further rotations reported yet.' }
+      ).setFooter({ text: 'EliteSkyBlock community data • New ping when confirmed crops change' });
+    } else embed.addFields({ name: 'In-season crops', value: 'No confirmed current crop data available yet.' });
+  }
+  return embed;
 }
 
 module.exports = { createEventRemindersService };

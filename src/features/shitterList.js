@@ -1,4 +1,4 @@
-const { ActionRowBuilder, EmbedBuilder, MessageFlags, PermissionsBitField, StringSelectMenuBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionsBitField, StringSelectMenuBuilder } = require('discord.js');
 const { buildLinkedUsernameNotice, resolveMinecraftUsernameOption } = require('./linkedMinecraftUser');
 
 const SHITTER_YES_COLOR = 0xc0392b;
@@ -49,7 +49,7 @@ function buildEntryEmbed({ ign, status, reason = null, createdAt = null, screens
     .addFields({ name: 'Shitter status', value: status, inline: true });
 
   if (reason) {
-    embed.addFields({ name: 'Reason', value: reason.slice(0, 1024), inline: false });
+    embed.addFields({ name: reason.length > 1024 ? 'Reason (preview — Full details below)' : 'Reason', value: reason.slice(0, 1024), inline: false });
   }
 
   if (createdAt) {
@@ -86,7 +86,7 @@ function buildQueryEmbed({ ign, entry, entryCount }) {
     );
 
   embed.addFields({
-    name: 'Reason',
+    name: entry.reason.length > 1024 ? 'Reason (preview — Full details below)' : 'Reason',
     value: entry.reason.slice(0, 1024),
     inline: false
   });
@@ -114,7 +114,7 @@ function formatTimestamp(value) {
   }).format(date);
 }
 
-function createShitterListFeature({ store, ensureSetupAccess }) {
+function createShitterListFeature({ store, ensureSetupAccess, pagedLists }) {
   function normalizeIgn(value) {
     return String(value || '').trim().toLowerCase();
   }
@@ -204,8 +204,11 @@ function createShitterListFeature({ store, ensureSetupAccess }) {
     return [...uniqueEntries.values()];
   }
 
-  function createPlayerSelectComponents({ guildId, userId, selectedIgn = null }) {
-    const uniqueEntries = getUniqueIgnEntries(guildId).slice(0, 25);
+  function createPlayerSelectComponents({ guildId, userId, selectedIgn = null, page = null }) {
+    const allEntries = getUniqueIgnEntries(guildId);
+    page = page ?? Math.max(0, Math.floor(allEntries.findIndex(e => e.normalizedIgn === selectedIgn) / 15));
+    page = Math.max(0, Math.min(Math.ceil(allEntries.length / 15) - 1, page));
+    const uniqueEntries = allEntries.slice(page * 15, (page + 1) * 15);
     if (uniqueEntries.length === 0) {
       return [];
     }
@@ -223,14 +226,18 @@ function createShitterListFeature({ store, ensureSetupAccess }) {
               default: entry.normalizedIgn === selectedIgn
             }))
           )
+      ),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`shitter-list-page:${userId}:${page - 1}`).setLabel('Previous names').setStyle(ButtonStyle.Secondary).setDisabled(page === 0),
+        new ButtonBuilder().setCustomId(`shitter-list-page:${userId}:${page + 1}`).setLabel('Next names').setStyle(ButtonStyle.Secondary).setDisabled((page + 1) * 15 >= allEntries.length)
       )
     ];
   }
 
   function createEntrySelectComponents({ userId, ign, entries, selectedCreatedAt = null }) {
-    if (entries.length <= 1) {
-      return [];
-    }
+    if (!entries.length) return [];
+    const page = Math.max(0, Math.floor(entries.findIndex(e => e.createdAt === selectedCreatedAt) / 15));
+    const selected = entries.find(e => e.createdAt === selectedCreatedAt) || entries[page * 15];
 
     return [
       new ActionRowBuilder().addComponents(
@@ -238,18 +245,23 @@ function createShitterListFeature({ store, ensureSetupAccess }) {
           .setCustomId(`${SHITTER_ENTRY_SELECT_PREFIX}${userId}:${normalizeIgn(ign)}`)
           .setPlaceholder('Select an entry')
           .addOptions(
-            entries.slice(0, 25).map((entry, index) => ({
-              label: `${index + 1}. ${formatTimestamp(entry.createdAt)}`.slice(0, 100),
+            entries.slice(page * 15, (page + 1) * 15).map((entry, index) => ({
+              label: `${page * 15 + index + 1}. ${formatTimestamp(entry.createdAt)}`.slice(0, 100),
               value: entry.createdAt,
               description: entry.reason.slice(0, 100),
               default: entry.createdAt === selectedCreatedAt
             }))
           )
+      ),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`shitter-entry-page:${userId}:${normalizeIgn(ign)}:${page - 1}`).setLabel('Previous entries').setStyle(ButtonStyle.Secondary).setDisabled(page === 0),
+        new ButtonBuilder().setCustomId(`shitter-entry-page:${userId}:${normalizeIgn(ign)}:${page + 1}`).setLabel('Next entries').setStyle(ButtonStyle.Secondary).setDisabled((page + 1) * 15 >= entries.length),
+        new ButtonBuilder().setCustomId(`shitter-full:${userId}:${normalizeIgn(ign)}:${selected.createdAt}`).setLabel('Full details').setStyle(ButtonStyle.Secondary)
       )
     ];
   }
 
-  function buildListEmbed(guildId) {
+  function buildListEmbed(guildId, page = 0) {
     const entries = getUniqueIgnEntries(guildId);
     const embed = new EmbedBuilder()
       .setColor(SHITTER_YES_COLOR)
@@ -262,18 +274,14 @@ function createShitterListFeature({ store, ensureSetupAccess }) {
 
     embed.setDescription(
       entries
-        .slice(0, 25)
+        .slice(page * 15, (page + 1) * 15)
         .map((entry, index) => (
-          `${index + 1}. **${entry.ign}** - ${getActiveEntriesByIgn(guildId, entry.ign).length} active entr${getActiveEntriesByIgn(guildId, entry.ign).length === 1 ? 'y' : 'ies'} - added by ${formatAddedByUser(entry.addedByUserId)}`
+          `${page * 15 + index + 1}. **${entry.ign}** - ${getActiveEntriesByIgn(guildId, entry.ign).length} active entr${getActiveEntriesByIgn(guildId, entry.ign).length === 1 ? 'y' : 'ies'} - added by ${formatAddedByUser(entry.addedByUserId)}`
         ))
         .join('\n')
     );
 
-    if (getUniqueIgnEntries(guildId).length > 25) {
-      embed.setFooter({ text: `Showing 25 of ${getUniqueIgnEntries(guildId).length} names` });
-    } else {
-      embed.setFooter({ text: 'Pick a name from the menu below.' });
-    }
+    embed.setFooter({ text: `Page ${page + 1}/${Math.max(1, Math.ceil(entries.length / 15))} • ${entries.length} names` });
 
     return embed;
   }
@@ -409,6 +417,7 @@ function createShitterListFeature({ store, ensureSetupAccess }) {
           name: screenshot.name || null
         }))
       })],
+      components: createEntrySelectComponents({ userId: interaction.user.id, ign, entries: getActiveEntriesByIgn(interaction.guildId, ign), selectedCreatedAt: now }),
       flags: MessageFlags.Ephemeral
     });
   }
@@ -646,6 +655,29 @@ function createShitterListFeature({ store, ensureSetupAccess }) {
   }
 
   return {
+    async handlePagination(interaction) {
+      if (!['shitter-list-page:', 'shitter-entry-page:', 'shitter-full:'].some(prefix => interaction.customId?.startsWith(prefix))) return false;
+      const [action, owner, part, ...rest] = interaction.customId.split(':');
+      if (owner !== interaction.user.id || !interaction.inGuild()) {
+        await interaction.reply({ content: 'Open your own shitter list to browse it.', flags: MessageFlags.Ephemeral });
+        return true;
+      }
+      if (action === 'shitter-list-page') {
+        const total = getUniqueIgnEntries(interaction.guildId).length;
+        const page = Math.max(0, Math.min(Math.max(0, Math.ceil(total / 15) - 1), Number(part) || 0));
+        await interaction.update({ embeds: [buildListEmbed(interaction.guildId, page)], components: createPlayerSelectComponents({ guildId: interaction.guildId, userId: owner, page }), allowedMentions: { parse: [] } });
+      } else {
+        const entries = getActiveEntriesByIgn(interaction.guildId, part);
+        const entry = action === 'shitter-full' ? entries.find(e => e.createdAt === rest.join(':')) : entries[Math.max(0, Math.min(Math.max(0, Math.ceil(entries.length / 15) - 1), Number(rest[0]) || 0)) * 15];
+        if (!entry) { await interaction.reply({ content: 'This entry no longer exists.', flags: MessageFlags.Ephemeral }); return true; }
+        if (action === 'shitter-full') {
+          await pagedLists.open(interaction, { title: `Shitter Check: ${entry.ign}`, lines: [`Added: ${formatTimestamp(entry.createdAt)} by ${formatAddedByUser(entry.addedByUserId)}`, `Reason: ${entry.reason}`, ...getScreenshots(entry).map((image, index) => `${index + 1}. [Screenshot](${image.url})`)], update: false });
+        } else {
+          await interaction.update({ embeds: [buildQueryEmbed({ ign: entry.ign, entry, entryCount: entries.length })], components: [...createPlayerSelectComponents({ guildId: interaction.guildId, userId: owner, selectedIgn: part }), ...createEntrySelectComponents({ userId: owner, ign: part, entries, selectedCreatedAt: entry.createdAt })], allowedMentions: { parse: [] } });
+        }
+      }
+      return true;
+    },
     handleShitterCommand,
     handleShitterPlayerSelect,
     handleShitterEntrySelect,

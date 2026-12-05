@@ -23,6 +23,10 @@ function saveJsonFile(filePath, value) {
 
 function normalizeGuildConfig(config) {
   return {
+    botManagers: {
+      userIds: normalizeSnowflakeList(config?.botManagers?.userIds),
+      roleIds: normalizeSnowflakeList(config?.botManagers?.roleIds)
+    },
     channelId: config?.channelId || null,
     roleId: config?.roleId || null,
     mayorAlerts: normalizeMayorAlertConfig(config?.mayorAlerts),
@@ -165,6 +169,7 @@ function normalizeEventReminderRuntimeState(state) {
     : {};
 
   return {
+    feastRotations: Object.fromEntries(['grandFeast', 'harvestFeast'].filter(key => typeof state?.feastRotations?.[key]?.signature === 'string' && Number.isFinite(state.feastRotations[key].windowStartAt)).map(key => [key, { signature: state.feastRotations[key].signature, windowStartAt: state.feastRotations[key].windowStartAt }])),
     lastSentStarts,
     messageIds,
     messageExpireAts,

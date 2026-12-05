@@ -1,4 +1,4 @@
-const { EmbedBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
 
 const { env } = require('../config/env');
 
@@ -38,7 +38,8 @@ function createModUpdatesService({ client, store }) {
     const existingMessage = await findExistingStatusMessage(guildId, channel);
     const payload = {
       content: null,
-      embeds: [createReleaseStatusEmbed(releaseStatuses)]
+      embeds: [createReleaseStatusEmbed(releaseStatuses)],
+      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('mod-releases-all').setLabel('View all releases').setStyle(ButtonStyle.Secondary))]
     };
 
     if (existingMessage) {
@@ -119,6 +120,7 @@ function createModUpdatesService({ client, store }) {
     await replaceAlertMessage(guildId, {
       content: roleId ? `<@&${roleId}>` : null,
       embeds: [createReleaseNotificationEmbed(updates)],
+      files: updates.length > 5 ? [{ attachment: Buffer.from(updates.map(status => `${status.fullName}\n${buildReleaseFieldValue(status)}`).join('\n\n')), name: 'all-mod-updates.txt' }] : [],
       allowedMentions: roleId ? { roles: [roleId] } : { parse: [] }
     });
   }
@@ -334,7 +336,7 @@ function createReleaseNotificationEmbed(updates, options = {}) {
       : buildReleaseNotificationDescription(sortedUpdates.length, latestUpdate))
     .setTimestamp();
 
-  for (const status of sortedUpdates.slice(0, 25)) {
+  for (const status of sortedUpdates.slice(0, 5)) {
     embed.addFields({
       name: status.fullName,
       value: buildReleaseFieldValue(status),
@@ -342,6 +344,7 @@ function createReleaseNotificationEmbed(updates, options = {}) {
     });
   }
 
+  if (sortedUpdates.length > 5) embed.setFooter({ text: `Showing 5/${sortedUpdates.length} updates. The attached file contains every update.` });
   return embed;
 }
 
@@ -363,7 +366,7 @@ function createReleaseStatusEmbed(statuses) {
     return embed;
   }
 
-  for (const status of sortedStatuses.slice(0, 25)) {
+  for (const status of sortedStatuses.slice(0, 5)) {
     embed.addFields({
       name: status.fullName,
       value: buildReleaseFieldValue(status),
@@ -371,6 +374,7 @@ function createReleaseStatusEmbed(statuses) {
     });
   }
 
+  if (sortedStatuses.length > 5) embed.setFooter({ text: `Showing 5/${sortedStatuses.length} repositories. Use View all releases for every entry.` });
   return embed;
 }
 

@@ -1,0 +1,42 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createReactionEditor, parseMessageLink } = require('../src/features/setupHub/reactionEditor');
+const GUILD = '1257088955711619163';
+test('existing message links must belong to the current server', () => {
+  assert.deepEqual(parseMessageLink(`https://discord.com/channels/${GUILD}/123456789012345678/234567890123456789`, GUILD), { channelId: '123456789012345678', messageId: '234567890123456789' });
+  assert.equal(parseMessageLink('', GUILD), null);
+  assert.throws(() => parseMessageLink('https://discord.com/channels/999999999999999999/123456789012345678/234567890123456789', GUILD));
+  assert.throws(() => parseMessageLink('123', GUILD));
+});
+test('bindings are browsable past page one and removing one needs its selection first', async () => {
+  let entries = Array.from({ length: 50 }, (_, i) => ({ channelId: '123456789012345678', messageId: String(300000000000000000n + BigInt(i)), roleId: '234567890123456789', emoji: '✅' }));
+  let payload;
+  const editor = createReactionEditor({ store: { getReactionRoleEntries: () => entries, setReactionRoleEntries: (_, next) => { entries = next; } }, accessControl: { ensureServerAccess: async () => true } });
+  const i = { guildId: GUILD, guild: { id: GUILD, roles: { cache: new Map() }, channels: { cache: new Map() } }, user: { id: 'owner' }, update: async p => { payload = p; }, reply: async p => { payload = p; }, editReply: async p => { payload = p; }, deferUpdate: async () => {} };
+  await editor.handle({ ...i, customId: 'setup-view-reaction-roles' });
+  const token = payload.components[0].toJSON().components[0].custom_id.split(':')[1];
+  await editor.handle({ ...i, customId: `rr:${token}:browse-6` });
+  assert.match(payload.embeds[0].toJSON().footer.text, /Page 7\/7/);
+  assert.equal(payload.components[0].toJSON().components[0].options.length, 2);
+  await editor.handle({ ...i, customId: `rr:${token}:delete` });
+  assert.equal(entries.length, 50);
+  await editor.handle({ ...i, customId: `rr:${token}:browse-6` });
+  await editor.handle({ ...i, customId: `rr:${token}:select`, values: ['1'] });
+  assert.equal(entries.length, 50);
+  await editor.handle({ ...i, customId: `rr:${token}:delete` });
+  assert.equal(entries.length, 49);
+  assert.equal(entries.at(-1).messageId, '300000000000000048');
+});
+test('new binding UI uses native channel/role selectors and rejects another user session', async () => {
+  let payload;
+  const editor = createReactionEditor({ store: { getReactionRoleEntries: () => [] }, accessControl: { ensureServerAccess: async () => true } });
+  const i = { guildId: GUILD, guild: { id: GUILD }, user: { id: 'owner' }, update: async p => { payload = p; }, reply: async p => { payload = p; } };
+  await editor.handle({ ...i, customId: 'setup-view-reaction-roles' });
+  const token = payload.components[1].toJSON().components[0].custom_id.split(':')[1];
+  await editor.handle({ ...i, customId: `rr:${token}:add` });
+  const rows = payload.components.map(r => r.toJSON());
+  assert.deepEqual(rows.slice(0, 3).map(r => r.components[0].type), [8, 6, 6]);
+  assert.equal(rows.length, 5);
+  await editor.handle({ ...i, customId: `rr:${token}:add`, user: { id: 'other' } });
+  assert.match(payload.content, /belongs to another user/);
+});
