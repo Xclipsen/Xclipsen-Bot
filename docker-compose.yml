@@ -1,12 +1,14 @@
+name: skittles-bot
+
 services:
-  xclipsen-bot:
+  skittles-bot:
     build:
       context: .
-    container_name: xclipsen-bot
+    container_name: skittles-bot
     env_file:
       - .env
     restart: unless-stopped
     volumes:
-      - ./data:/app/data
+      - ./data-skittles:/app/data
     ports:
-      - "8765:8765"
+      - "8766:8765"
