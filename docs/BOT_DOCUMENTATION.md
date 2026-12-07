@@ -35,6 +35,7 @@ Important: most event windows are currently calculated locally from the SkyBlock
 - `/uuid` for Mojang UUID lookup.
 - `/namehistory` for current and previous Minecraft names.
 - `/cata` and `/catacombs` (same command) for a dungeon overview via the official Hypixel API.
+- `/networth` and `/nw` (same command) for a SkyBlock networth overview calculated by the Xclipsen mod backend.
 - `/trophyfishing` for Trophy Fish progress and fish lookup info.
 - `/trophyfrogs` for Trophy Frog progress and frog lookup info.
 - `/pest` and `/pests` (same command) for the most valuable Garden pest per kill.
@@ -44,7 +45,7 @@ Important: most event windows are currently calculated locally from the SkyBlock
 - `/itememoji` for posting mapped SkyBlock item emojis.
 - `/gif` for converting an uploaded image or video, or a Twitter/X video, into a GIF.
 
-If a Discord user has a linked Minecraft account, `/uuid`, `/namehistory`, `/cata`, `/catacombs`, `/trophyfishing`, `/trophyfrogs`, and the name-based `/shitter` subcommands use the linked (preferred) username when the player/name argument is omitted.
+If a Discord user has a linked Minecraft account, `/uuid`, `/namehistory`, `/cata`, `/catacombs`, `/networth`, `/nw`, `/trophyfishing`, `/trophyfrogs`, and the name-based `/shitter` subcommands use the linked (preferred) username when the player/name argument is omitted.
 
 ### 4. Linking and IRC Bridge
 
@@ -215,6 +216,24 @@ Example:
 
 ```text
 /catacombs player:Xclipsen profile:Cucumber
+```
+
+#### `/networth [player:<ign>] [profile:<name>]`
+
+Shows a SkyBlock networth overview for a player. Also available as `/nw` (same options and behavior).
+
+- `player` is optional; without it the bot uses the caller's linked (preferred) Minecraft username.
+- `profile` is optional; without it the backend uses the profile Hypixel marks as selected. An unknown profile name lists the player's profiles.
+- The bot does not calculate anything and does not call Hypixel for this: it asks the Xclipsen mod backend (`GET <MOD_BACKEND_URL>/api/skyblock/networth?username=<ign>&profile=<name>`, public, 30 second timeout). The backend prices items like SkyHelper-Networth (SkyHelper price feed plus Hypixel Bazaar) and caches each profile for 5 minutes.
+- The overview shows the total, unsoulbound and liquid networth, purse, bank and personal bank, and one line per non-empty category in the backend's order. Categories SkyHelper does not count (hunting box, attributes, rift, forge, auctions, garden, …) are listed separately under `✦ Extras`. A warning appears when the player's inventory or museum API is off. The footer names the price source and when the value was calculated (and whether it came from the cache).
+- A category menu opens the top items of a category (name, count, value; `🔒` marks soulbound items) and leads back to the overview. Every choice asks the backend again, which answers from its 5 minute cache. The menu ID carries the player UUID, profile ID and name (`nw:<uuid>:<profile id>:<name>`), so it keeps working after a bot restart.
+
+Example:
+
+```text
+/networth
+/networth player:Xclipsen
+/nw player:Xclipsen profile:Cucumber
 ```
 
 #### `/itememoji item:<skyblock_id> [enchanted:true|false]`
@@ -633,7 +652,7 @@ The full list is in `src/config/env.js`; `.env.example` contains a template.
 
 - `HYPIXEL_API_KEY`: required for `/cata`, `/catacombs`, `/trophyfishing`, `/trophyfrogs` and `/link username:` (the election and Bazaar endpoints work without it)
 - `GITHUB_TOKEN`: improves GitHub release rate limits
-- `MOD_BACKEND_URL`: Xclipsen mod backend (links, `/hideonleaf` stats), default `https://api.xclipsen.de`
+- `MOD_BACKEND_URL`: Xclipsen mod backend (links, `/hideonleaf` stats, `/networth`), default `https://api.xclipsen.de`
 - `MOD_BACKEND_AUTH_TOKEN`: token for the mod backend, falls back to `IRC_BRIDGE_AUTH_TOKEN`
 - `CRAFTY_API_KEY`: optional Bearer token for the Crafty.gg name history fallback
 - `MAGICK_PATH`: ImageMagick binary for image uploads to `/gif`, default `magick` (the Docker image installs ImageMagick)
@@ -708,6 +727,7 @@ Minecraft links and Hideonleaf stats are stored in the mod backend, not in `data
 - `src/features/linking.js`, `linkedMinecraftUser.js`: `/link` and the linked-username fallback
 - `src/features/minecraft/ircBridge.js`: HTTP bridge backend for the Minecraft mod
 - `src/features/catacombs.js`, `trophyFishing.js`: Hypixel profile lookups
+- `src/features/networth.js`: `/networth` and its category menu (data from the mod backend, `src/utils/modBackend.js`)
 - `src/features/bestPest.js`, `pestFarmingProfit.js`: `/pest` and the pest farming calculator (one shared pest valuation)
 - `src/features/playerUuid.js`, `nameHistory.js`, `itemEmoji.js`, `gif.js`, `hideonleaf.js`: other player commands
 - `src/features/shitterList.js`, `accessControl.js`: moderation/watchlist logic and access checks

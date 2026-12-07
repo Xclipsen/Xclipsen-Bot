@@ -1,0 +1,48 @@
+{
+  "ok": true,
+  "username": "TestPlayer",
+  "uuid": "0123456789abcdef0123456789abcdef",
+  "profile": { "id": "aaaaaaaa-0000-4000-8000-000000000001", "name": "Apple", "selected": true, "gameMode": null },
+  "profiles": [
+    { "id": "aaaaaaaa-0000-4000-8000-000000000001", "name": "Apple", "selected": true },
+    { "id": "bbbbbbbb-0000-4000-8000-000000000002", "name": "Banana", "selected": false }
+  ],
+  "networth": 12345678901.5,
+  "unsoulboundNetworth": 9876543210,
+  "liquidNetworth": 9000000000,
+  "coins": { "purse": 3932805561.7, "bank": 1051642020, "personalBank": 1052908284.6 },
+  "categoryOrder": ["armor", "equipment", "inventory", "pets", "essence", "hunting_box", "attributes", "rift"],
+  "categories": {
+    "armor": {
+      "label": "Armor", "total": 1250000000, "unsoulboundTotal": 1250000000, "liquid": true, "extra": false, "itemCount": 4,
+      "items": [
+        { "name": "Necron's Chestplate", "id": "POWER_WITHER_CHESTPLATE", "count": 1, "price": 650000000, "soulbound": false },
+        { "name": "Necron's Leggings", "id": "POWER_WITHER_LEGGINGS", "count": 1, "price": 400000000, "soulbound": false },
+        { "name": "Necron's Boots", "id": "POWER_WITHER_BOOTS", "count": 1, "price": 150000000, "soulbound": false },
+        { "name": "Necron's Helmet", "id": "POWER_WITHER_HELMET", "count": 1, "price": 50000000, "soulbound": false }
+      ]
+    },
+    "equipment": { "label": "Equipment", "total": 0, "unsoulboundTotal": 0, "liquid": true, "extra": false, "itemCount": 0, "items": [] },
+    "inventory": {
+      "label": "Inventory", "total": 2400000000, "unsoulboundTotal": 2300000000, "liquid": true, "extra": false, "itemCount": 40,
+      "items": [
+        { "name": "Hyperion", "id": "HYPERION", "count": 1, "price": 2100000000, "soulbound": false },
+        { "name": "Enchanted *Diamond* Block", "id": "ENCHANTED_DIAMOND_BLOCK", "count": 64, "price": 200000000, "soulbound": false },
+        { "name": "Dungeon Stone", "id": "DUNGEON_STONE", "count": 1, "price": 100000000, "soulbound": true }
+      ]
+    },
+    "pets": { "label": "Pets", "total": 950000, "unsoulboundTotal": 950000, "liquid": true, "extra": false, "itemCount": 1,
+      "items": [{ "name": "[Lvl 100] Golden Dragon", "id": "GOLDEN_DRAGON", "count": 1, "price": 950000, "soulbound": false }] },
+    "essence": { "label": "Essence", "total": 75000000, "unsoulboundTotal": 75000000, "liquid": false, "extra": false, "itemCount": 2,
+      "items": [{ "name": "Wither Essence", "id": "ESSENCE_WITHER", "count": 25000, "price": 75000000, "soulbound": false }] },
+    "hunting_box": { "label": "Hunting Box", "total": 300000000, "unsoulboundTotal": 300000000, "liquid": true, "extra": true, "itemCount": 1,
+      "items": [{ "name": "Mist Shard", "id": "SHARD_MIST", "count": 120, "price": 300000000, "soulbound": false }] },
+    "attributes": { "label": "Attributes", "total": 45000000, "unsoulboundTotal": 45000000, "liquid": false, "extra": true, "itemCount": 1,
+      "items": [{ "name": "Fog Elemental", "id": "SHARD_MIST", "count": 18, "price": 45000000, "soulbound": false }] },
+    "rift": { "label": "Rift", "total": 0, "unsoulboundTotal": 0, "liquid": false, "extra": true, "counted": false, "itemCount": 0, "items": [] }
+  },
+  "apiAccess": { "inventory": true, "museum": true, "auctions": true, "garden": true },
+  "prices": { "updatedAt": 1797000000000 },
+  "calculatedAt": 1797000120000,
+  "cached": true
+}

@@ -21,6 +21,7 @@ Detailed project documentation lives in `docs/BOT_DOCUMENTATION.md`.
 - Supports Discord-configurable reaction roles via `/reactionrole`.
 - Includes `/help` for a grouped command overview with examples.
 - Includes `/cata` (also available as `/catacombs`) for a quick dungeon overview lookup, with linked-account fallback when no player is provided.
+- Includes `/networth` (also available as `/nw`) for a SkyBlock networth overview with a category menu for the most valuable items. The Xclipsen mod backend calculates and caches it (also counting what SkyHelper leaves out, such as the hunting box, attributes, rift, forge, auctions and garden); linked-account fallback when no player is provided.
 - Includes `/trophyfishing` for a Trophy Fish overview with per-fish info about location and catch chance, with linked-account fallback when no player is provided.
 - Includes `/trophyfrogs` for a Trophy Frog overview with unlocked-tier progress and per-frog requirement info, with linked-account fallback when no player is provided.
 - Includes `/pest` (also available as `/pests`) to rank Garden pests by coins per kill with NPC or live Bazaar prices.
@@ -64,7 +65,7 @@ All variables are read in `src/config/env.js`; `.env.example` is a template.
 - `IRC_BRIDGE_AUTH_TOKEN` - shared secret used by the Minecraft mod; the bridge stays off without a real token
 - `IRC_BRIDGE_CHANNEL_ID` - Discord channel used for the bridge (falls back to `DISCORD_CHANNEL_ID`)
 - `IRC_BRIDGE_MAX_BUFFERED_MESSAGES` - how many recent Discord/IRC messages the backend keeps for clients
-- `MOD_BACKEND_URL` - standalone Xclipsen Mod backend URL, defaults to `https://api.xclipsen.de`
+- `MOD_BACKEND_URL` - standalone Xclipsen Mod backend URL, defaults to `https://api.xclipsen.de`; `/networth` uses its public `/api/skyblock/networth` route (no token needed)
 - `MOD_BACKEND_AUTH_TOKEN` - token used by the bot when reading/writing mod backend links and stats (falls back to `IRC_BRIDGE_AUTH_TOKEN`)
 - `GITHUB_TOKEN` - optional GitHub token for higher rate limits on mod update checks
 - `CRAFTY_API_KEY` - optional Bearer token for the Crafty.gg name history fallback

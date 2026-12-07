@@ -113,6 +113,11 @@ const helpSections = [
         example: '/cata'
       },
       {
+        command: '/networth [player:<ign>] [profile:<name>]',
+        description: 'Show a SkyBlock networth overview calculated by the Xclipsen mod backend, including extras SkyHelper does not count (hunting box, attributes, rift, forge, auctions, garden), with a menu for the top items per category. Also available as /nw.',
+        example: '/networth'
+      },
+      {
         command: '/itememoji item:<skyblock_id>',
         description: 'Post a mapped SkyBlock item emoji as a normal channel message.',
         example: '/itememoji item:HYPERION enchanted:true'

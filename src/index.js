@@ -21,6 +21,7 @@ const { createWeatherService, WEATHER_ISLAND_SELECT_ID } = require('./features/w
 const { createReactionRoleService } = require('./features/reactionRoles');
 const { createSetupHub } = require('./features/setupHub');
 const { createCatacombsFeature } = require('./features/catacombs');
+const { createNetworthFeature } = require('./features/networth');
 const { createItemEmojiFeature } = require('./features/itemEmoji');
 const { createGifFeature } = require('./features/gif');
 const { createTtsFeature } = require('./features/tts');
@@ -107,6 +108,8 @@ const reactionEditor = createReactionEditor({ store, reactionRoles, accessContro
 const voiceEditor = createVoiceEditor({ store, accessControl, env, onMusicChange: (guildId, previous) => music.applyConfig(guildId, previous).catch((error) => console.error('Music config update failed:', error)) });
 
 const catacombs = createCatacombsFeature({ env, minecraft, linkStore: modBackend, hypixelApi, appEmojis });
+// The networth is calculated and cached by the mod backend; the bot only shows it.
+const networth = createNetworthFeature({ networthApi: modBackend, linkStore: modBackend, appEmojis });
 const itemEmoji = createItemEmojiFeature({ itemEmojis });
 const trophyFishing = createTrophyFishingFeature({ minecraft, linkStore: modBackend, hypixelApi });
 const bestPest = createBestPestFeature({ store, hypixelApi });
@@ -369,6 +372,8 @@ const commandHandlers = {
   [commandNames.reactionRole]: (interaction) => reactionRoles.handleReactionRoleCommand(interaction),
   [commandNames.cata]: (interaction) => catacombs.handleCatacombsCommand(interaction),
   [commandNames.catacombs]: (interaction) => catacombs.handleCatacombsCommand(interaction),
+  [commandNames.networth]: (interaction) => networth.handleNetworthCommand(interaction),
+  [commandNames.nw]: (interaction) => networth.handleNetworthCommand(interaction),
   [commandNames.itememoji]: (interaction) => itemEmoji.handleItemEmojiCommand(interaction),
   [commandNames.trophyfishing]: (interaction) => trophyFishing.handleTrophyFishingCommand(interaction),
   [commandNames.trophyfrogs]: (interaction) => trophyFishing.handleTrophyFrogsCommand(interaction),
@@ -450,6 +455,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
       }
 
       if (await shitterList.handleShitterEntrySelect(interaction)) {
+        return;
+      }
+
+      if (await networth.handleNetworthSelect(interaction)) {
         return;
       }
     }
