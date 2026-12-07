@@ -87,6 +87,11 @@ const [cataCommand, catacombsCommand] = ['cata', 'catacombs'].map((name) => addP
   .setName(name)
   .setDescription('Show a catacombs overview for a player.')));
 
+// /networth and /nw are the same command under two names; the mod backend calculates the value.
+const [networthCommand, nwCommand] = ['networth', 'nw'].map((name) => addPlayerProfileOptions(new SlashCommandBuilder()
+  .setName(name)
+  .setDescription('Show a SkyBlock networth overview for a player.')));
+
 const itemEmojiCommand = new SlashCommandBuilder()
   .setName('itememoji')
   .setDescription('Post a SkyBlock item emoji into the current channel.')
@@ -635,6 +640,8 @@ const commands = [
   reactionRoleCommand,
   cataCommand,
   catacombsCommand,
+  networthCommand,
+  nwCommand,
   itemEmojiCommand,
   trophyFishingCommand,
   trophyFrogsCommand,
@@ -670,6 +677,8 @@ module.exports = {
     reactionRole: 'reactionrole',
     cata: 'cata',
     catacombs: 'catacombs',
+    networth: 'networth',
+    nw: 'nw',
     itememoji: 'itememoji',
     trophyfishing: 'trophyfishing',
     trophyfrogs: 'trophyfrogs',
