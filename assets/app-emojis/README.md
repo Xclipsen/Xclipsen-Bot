@@ -14,6 +14,7 @@ or if it fails, the bot shows the Unicode fallback emojis instead.
 | `mine_` | Mining events and islands (`src/config/miningEventDefinitions.js`) | Same as `sb_` |
 | `weather_` | Weather tiers and clear weather (`src/config/weatherDefinitions.js`, `src/features/weather.js`) | Same as `sb_` |
 | `dungeon_`, `boss_` | `/cata` overview lines and boss collections (`src/features/catacombs.js`) | Same as `sb_` |
+| `nw_` | `/networth` totals, coins and one icon per category (`nw_<category key>`, `src/features/networth.js`) | Same as `sb_` (`TRUE_ESSENCE` only exists animated; its first frame is used) |
 | `mayor_` | Mayor heads (`env.MAYOR_HEADS`) | Isometric head renders from [mc-heads.net](https://mc-heads.net/) of the in-game NPC skin textures, trimmed and downscaled to 128 px |
 
 All files are 128×128 RGBA PNGs with a transparent background and no metadata. Item icons were
