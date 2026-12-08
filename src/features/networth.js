@@ -3,7 +3,8 @@ const {
   EmbedBuilder,
   MessageFlags,
   StringSelectMenuBuilder,
-  escapeMarkdown
+  escapeMarkdown,
+  parseEmoji
 } = require('discord.js');
 const { buildLinkedUsernameNotice, resolveMinecraftUsernameOption } = require('./linkedMinecraftUser');
 const { normalizeUuid } = require('../utils/hypixelApi');
@@ -22,6 +23,40 @@ const FIELD_VALUE_LIMIT = 1024;
 const DESCRIPTION_LIMIT = 4096;
 const PRICE_SOURCE = 'SkyHelper prices + Hypixel Bazaar';
 const COMPACT_UNITS = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
+// Category icons are the application emojis `nw_<category key>` (assets/app-emojis); these Unicode
+// emojis stand in until the upload is done and for keys without an icon.
+const CATEGORY_FALLBACK_ICONS = {
+  armor: '🛡️',
+  equipment: '📿',
+  wardrobe: '👔',
+  inventory: '🎒',
+  enderchest: '🟪',
+  storage: '📦',
+  accessories: '💍',
+  personal_vault: '🔐',
+  fishing_bag: '🎣',
+  potion_bag: '🧪',
+  sacks_bag: '👝',
+  quiver: '🏹',
+  candy_inventory: '🍬',
+  carnival_mask_inventory: '🎭',
+  museum: '🏛️',
+  pets: '🐾',
+  sacks: '💼',
+  essence: '✨',
+  farming_toolkit: '🌾',
+  hunting_toolkit: '🪤',
+  hunting_box: '🗃️',
+  attributes: '🔮',
+  rift: '🌀',
+  forge: '⚒️',
+  auctions: '🔨',
+  garden: '🌱',
+  garden_chips: '💾',
+  currencies: '🪙'
+};
+const DEFAULT_CATEGORY_ICON = '▫️';
+const RANK_MEDALS = ['🥇', '🥈', '🥉'];
 
 function formatNumber(value) {
   return new Intl.NumberFormat('en-US').format(Math.round(Number(value) || 0));
@@ -117,23 +152,19 @@ function listNonEmptyCategories(data) {
 }
 
 // Splits lines into embed fields of at most 1024 characters; follow-up fields have a blank name.
+// The lines are spread evenly, so a list just over the limit does not leave one line on its own.
 function buildLineFields(name, lines) {
-  const fields = [];
-  let current = [];
-  let length = 0;
-  for (const line of lines) {
-    if (current.length > 0 && length + line.length + 1 > FIELD_VALUE_LIMIT) {
-      fields.push({ name: fields.length === 0 ? name : '​', value: current.join('\n'), inline: false });
-      current = [];
-      length = 0;
+  const fitted = lines.map((line) => line.slice(0, FIELD_VALUE_LIMIT));
+  const fits = (group) => group.reduce((length, line) => length + line.length + 1, 0) - 1 <= FIELD_VALUE_LIMIT;
+  let groups = [];
+  for (let count = Math.ceil(fitted.join('\n').length / FIELD_VALUE_LIMIT); count <= fitted.length; count += 1) {
+    const size = Math.ceil(fitted.length / count);
+    groups = Array.from({ length: Math.ceil(fitted.length / size) }, (_, index) => fitted.slice(index * size, (index + 1) * size));
+    if (groups.every(fits)) {
+      break;
     }
-    current.push(line.slice(0, FIELD_VALUE_LIMIT));
-    length += line.length + 1;
   }
-  if (current.length > 0) {
-    fields.push({ name: fields.length === 0 ? name : '​', value: current.join('\n'), inline: false });
-  }
-  return fields;
+  return groups.map((group, index) => ({ name: index === 0 ? name : '\u200b', value: group.join('\n'), inline: false }));
 }
 
 function fitLines(lines, limit) {
@@ -149,8 +180,15 @@ function fitLines(lines, limit) {
   return kept.join('\n');
 }
 
+// Select options take `{ id, name, animated }` for a custom emoji and `{ name }` for a Unicode one.
+function toComponentEmoji(text) {
+  const { id, name, animated } = parseEmoji(text) || {};
+  return id ? { id, name, animated: Boolean(animated) } : { name };
+}
+
 function createNetworthFeature({ networthApi, linkStore, appEmojis = NO_APP_EMOJIS, now = Date.now }) {
   const icon = (name, fallback) => appEmojis.get(name, fallback);
+  const categoryIcon = (key) => icon(`nw_${key}`, CATEGORY_FALLBACK_ICONS[key] || DEFAULT_CATEGORY_ICON);
 
   function describeApiAccess(apiAccess = {}) {
     const notes = [];
@@ -190,10 +228,10 @@ function createNetworthFeature({ networthApi, linkStore, appEmojis = NO_APP_EMOJ
   function buildOverviewEmbed(data) {
     const coins = data.coins || {};
     const lines = [
-      `## 💰 ${formatCoins(data.networth, 2)}`,
+      `## ${icon('nw_networth', '💰')} ${formatCoins(data.networth, 2)}`,
       `**Total networth:** ${formatNumber(data.networth)} coins`,
-      `🔓 **Unsoulbound:** ${formatCoins(data.unsoulboundNetworth, 2)} · 💧 **Liquid:** ${formatCoins(data.liquidNetworth, 2)}`,
-      `👛 **Purse:** ${formatCoins(coins.purse)} · ${icon('sb_bank_interest', '🏦')} **Bank:** ${formatCoins(coins.bank)} · **Personal Bank:** ${formatCoins(coins.personalBank)}`
+      `${icon('nw_unsoulbound', '🔓')} **Unsoulbound:** ${formatCoins(data.unsoulboundNetworth, 2)} · ${icon('nw_liquid', '💧')} **Liquid:** ${formatCoins(data.liquidNetworth, 2)}`,
+      `${icon('nw_purse', '👛')} **Purse:** ${formatCoins(coins.purse)} · ${icon('sb_bank_interest', '🏦')} **Bank:** ${formatCoins(coins.bank)} · ${icon('nw_personal_bank', '💳')} **Personal Bank:** ${formatCoins(coins.personalBank)}`
     ];
     if (data.profile?.gameMode) {
       lines.push(`**Game mode:** ${escapeMarkdown(String(data.profile.gameMode))}`);
@@ -214,10 +252,10 @@ function createNetworthFeature({ networthApi, linkStore, appEmojis = NO_APP_EMOJ
       embed.addFields({ name: 'Categories', value: 'No items with a known value found.', inline: false });
     }
     embed.addFields(
-      ...buildLineFields('Categories', counted.map((category) => `**${category.label}:** ${formatCoins(category.total)}`)),
+      ...buildLineFields('Categories', counted.map((category) => `${categoryIcon(category.key)} **${category.label}:** ${formatCoins(category.total)}`)),
       ...buildLineFields(
         `${EXTRA_MARKER} Extras (not counted by SkyHelper)`,
-        extras.map((category) => `${EXTRA_MARKER} **${category.label}:** ${formatCoins(category.total)}${category.counted === false ? ' *(shown only, not counted)*' : ''}`)
+        extras.map((category) => `${categoryIcon(category.key)} **${category.label}:** ${formatCoins(category.total)}${category.counted === false ? ' *(shown only, not counted)*' : ''}`)
       )
     );
     return applyCommonParts(embed, data);
@@ -227,7 +265,7 @@ function createNetworthFeature({ networthApi, linkStore, appEmojis = NO_APP_EMOJ
     const name = escapeMarkdown(String(item?.name || item?.id || 'Unknown item').replace(/\s+/g, ' ').slice(0, 80));
     const count = Number(item?.count);
     const countText = Number.isFinite(count) && count > 1 ? ` ×${formatNumber(count)}` : '';
-    return `**${index + 1}.** ${name}${countText} — ${formatCoins(item?.price)}${item?.soulbound ? ` ${SOULBOUND_MARKER}` : ''}`;
+    return `${RANK_MEDALS[index] || `**${index + 1}.**`} ${name}${countText} — ${formatCoins(item?.price)}${item?.soulbound ? ` ${SOULBOUND_MARKER}` : ''}`;
   }
 
   function buildCategoryEmbed(data, category) {
@@ -235,7 +273,7 @@ function createNetworthFeature({ networthApi, linkStore, appEmojis = NO_APP_EMOJ
     const total = Number(category.total) || 0;
     const unsoulbound = Number(category.unsoulboundTotal);
     const header = [
-      `## ${formatCoins(total, 2)}`,
+      `## ${categoryIcon(category.key)} ${formatCoins(total, 2)}`,
       `**Value:** ${formatNumber(total)} coins${Number.isFinite(unsoulbound) && unsoulbound !== total ? ` (unsoulbound: ${formatCoins(unsoulbound, 2)})` : ''}`
     ];
     if (category.extra) {
@@ -288,12 +326,13 @@ function createNetworthFeature({ networthApi, linkStore, appEmojis = NO_APP_EMOJ
         label: 'Overview',
         value: NETWORTH_OVERVIEW,
         description: `Total ${formatCoins(data.networth, 2)}`,
-        emoji: { name: '💰' },
+        emoji: toComponentEmoji(icon('nw_networth', '💰')),
         default: selectedView === NETWORTH_OVERVIEW
       },
       ...categories.map((category) => ({
         label: category.label,
         value: category.key.slice(0, 100),
+        emoji: toComponentEmoji(categoryIcon(category.key)),
         description: `${formatCoins(category.total)}${category.counted === false ? ' · shown only, not counted' : category.extra ? ` · ${EXTRA_MARKER} not counted by SkyHelper` : ''}`,
         default: selectedView === category.key
       }))
@@ -394,4 +433,4 @@ function createNetworthFeature({ networthApi, linkStore, appEmojis = NO_APP_EMOJ
   };
 }
 
-module.exports = { createNetworthFeature, formatCoins, NETWORTH_SELECT_PREFIX };
+module.exports = { createNetworthFeature, formatCoins, NETWORTH_SELECT_PREFIX, CATEGORY_FALLBACK_ICONS };

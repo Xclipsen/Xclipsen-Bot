@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 const { embedLength } = require('discord.js');
-const { createNetworthFeature, formatCoins } = require('../src/features/networth');
+const { createNetworthFeature, formatCoins, CATEGORY_FALLBACK_ICONS } = require('../src/features/networth');
 const { createModBackendClient } = require('../src/utils/modBackend');
 const { createHelpFeature } = require('../src/features/help');
 const { commands, commandNames } = require('../src/config/commands');
@@ -23,7 +23,7 @@ function jsonResponse(status, body) {
 }
 
 // Fakes the backend behind a real mod backend client; `answer(url)` returns [status, body].
-function fixture(t, { answer = () => [200, RESPONSE], linkedAccount = { minecraftUsernames: ['linked'] } } = {}) {
+function fixture(t, { answer = () => [200, RESPONSE], linkedAccount = { minecraftUsernames: ['linked'] }, appEmojis } = {}) {
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push({ url: new URL(url), options });
@@ -32,7 +32,7 @@ function fixture(t, { answer = () => [200, RESPONSE], linkedAccount = { minecraf
   });
   const networthApi = createModBackendClient({ MOD_BACKEND_URL: `${BACKEND_URL}/`, MOD_BACKEND_AUTH_TOKEN: 'secret' });
   const linkStore = { getBridgeLinkedAccount: async () => linkedAccount };
-  return { requests, networthApi, feature: createNetworthFeature({ networthApi, linkStore, now: () => NOW }) };
+  return { requests, networthApi, feature: createNetworthFeature({ networthApi, linkStore, appEmojis, now: () => NOW }) };
 }
 
 async function runCommand(feature, options = {}) {
@@ -84,11 +84,11 @@ test('the overview shows totals, coins, categories in backend order and marks th
     '## 💰 12.35B',
     '**Total networth:** 12,345,678,902 coins',
     '🔓 **Unsoulbound:** 9.88B · 💧 **Liquid:** 9B',
-    '👛 **Purse:** 3.9B · 🏦 **Bank:** 1.1B · **Personal Bank:** 1.1B'
+    '👛 **Purse:** 3.9B · 🏦 **Bank:** 1.1B · 💳 **Personal Bank:** 1.1B'
   ].join('\n'));
   assert.deepEqual(embed.fields.map(({ name, value }) => ({ name, value })), [
-    { name: 'Categories', value: '**Armor:** 1.3B\n**Inventory:** 2.4B\n**Pets:** 950K\n**Essence:** 75M' },
-    { name: '✦ Extras (not counted by SkyHelper)', value: '✦ **Hunting Box:** 300M\n✦ **Attributes:** 45M' }
+    { name: 'Categories', value: '🛡️ **Armor:** 1.3B\n🎒 **Inventory:** 2.4B\n🐾 **Pets:** 950K\n✨ **Essence:** 75M' },
+    { name: '✦ Extras (not counted by SkyHelper)', value: '🗃️ **Hunting Box:** 300M\n🔮 **Attributes:** 45M' }
   ]);
   assert.equal(embed.footer.text, 'Prices: SkyHelper prices + Hypixel Bazaar (updated 3 min ago) · Calculated 1 min ago (cached, refreshes every 5 min)');
   assert.equal(embed.timestamp, new Date(RESPONSE.calculatedAt).toISOString());
@@ -97,14 +97,14 @@ test('the overview shows totals, coins, categories in backend order and marks th
   assert.equal(menu.custom_id, SELECT_ID);
   assert.ok(menu.custom_id.length <= 100);
   assert.ok(`nw:${UUID}:${PROFILE_ID}:${'n'.repeat(16)}`.length <= 100);
-  assert.deepEqual(menu.options.map((option) => [option.value, option.description, option.default]), [
-    ['overview', 'Total 12.35B', true],
-    ['armor', '1.3B', false],
-    ['inventory', '2.4B', false],
-    ['pets', '950K', false],
-    ['essence', '75M', false],
-    ['hunting_box', '300M · ✦ not counted by SkyHelper', false],
-    ['attributes', '45M · ✦ not counted by SkyHelper', false]
+  assert.deepEqual(menu.options.map((option) => [option.value, option.description, option.default, option.emoji?.name]), [
+    ['overview', 'Total 12.35B', true, '💰'],
+    ['armor', '1.3B', false, '🛡️'],
+    ['inventory', '2.4B', false, '🎒'],
+    ['pets', '950K', false, '🐾'],
+    ['essence', '75M', false, '✨'],
+    ['hunting_box', '300M · ✦ not counted by SkyHelper', false, '🗃️'],
+    ['attributes', '45M · ✦ not counted by SkyHelper', false, '🔮']
   ]);
 });
 
@@ -129,12 +129,12 @@ test('the category menu opens the top items and leads back to the overview', asy
   const embed = payload.embeds[0].toJSON();
   assert.equal(embed.title, "TestPlayer's Networth on Apple – Inventory");
   assert.equal(embed.description, [
-    '## 2.4B',
+    '## 🎒 2.4B',
     '**Value:** 2,400,000,000 coins (unsoulbound: 2.3B)',
     '',
-    '**1.** Hyperion — 2.1B',
-    '**2.** Enchanted \\*Diamond\\* Block ×64 — 200M',
-    '**3.** Dungeon Stone — 100M 🔒',
+    '🥇 Hyperion — 2.1B',
+    '🥈 Enchanted \\*Diamond\\* Block ×64 — 200M',
+    '🥉 Dungeon Stone — 100M 🔒',
     '',
     'Showing the top 3 of 40 entries.\n🔒 = soulbound'
   ].join('\n'));
@@ -146,6 +146,38 @@ test('the category menu opens the top items and leads back to the overview', asy
   const back = await runSelect(feature, { values: ['overview'] });
   assert.equal(back.calls[1].payload.embeds[0].toJSON().title, "TestPlayer's Networth on Apple");
   assert.equal(selectMenu(back.calls[1].payload).options[0].default, true);
+});
+
+test('uploaded application emojis replace the Unicode icons in text and in the menu', async (t) => {
+  const uploaded = { nw_networth: '111111111111111111', nw_armor: '222222222222222222' };
+  const appEmojis = {
+    get: (name, fallback = '') => (uploaded[name] ? `<:${name}:${uploaded[name]}>` : fallback),
+    url: () => null,
+    has: (name) => Boolean(uploaded[name]),
+    sync: async () => {}
+  };
+  const { feature } = fixture(t, { appEmojis });
+  const reply = await runCommand(feature, { player: 'TestPlayer' });
+  const embed = reply.embeds[0].toJSON();
+  assert.match(embed.description, /^## <:nw_networth:111111111111111111> 12\.35B\n/);
+  assert.match(embed.fields[0].value, /^<:nw_armor:222222222222222222> \*\*Armor:\*\* 1\.3B\n🎒 \*\*Inventory:\*\*/);
+
+  const options = selectMenu(reply).options;
+  assert.deepEqual(options[0].emoji, { animated: false, name: 'nw_networth', id: '111111111111111111' });
+  assert.deepEqual(options.find((option) => option.value === 'armor').emoji, { animated: false, name: 'nw_armor', id: '222222222222222222' });
+  assert.deepEqual(options.find((option) => option.value === 'pets').emoji, { name: '🐾' });
+
+  const detail = await runSelect(feature, { values: ['armor'] });
+  assert.match(detail.calls[1].payload.embeds[0].toJSON().description, /^## <:nw_armor:222222222222222222> 1\.25B\n/);
+});
+
+test('every category with a fallback icon has an application emoji in the manifest', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'assets', 'app-emojis', 'manifest.json'), 'utf8'));
+  const names = ['networth', 'unsoulbound', 'liquid', 'purse', 'personal_bank', ...Object.keys(CATEGORY_FALLBACK_ICONS)].map((key) => `nw_${key}`);
+  for (const name of names) {
+    assert.ok(manifest[name], `${name} is missing in the manifest`);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'app-emojis', manifest[name].file)), `${manifest[name].file} is missing`);
+  }
 });
 
 test('the menu asks the backend by profile id', async (t) => {
@@ -171,7 +203,7 @@ test('categories outside every total are marked as shown only', async (t) => {
   const { feature } = fixture(t, { answer: () => [200, answer] });
   const reply = await runCommand(feature, {});
   const extras = reply.embeds[0].toJSON().fields.find((field) => field.name.includes('Extras'));
-  assert.match(extras.value, /✦ \*\*Rift:\*\* 2B \*\(shown only, not counted\)\*/);
+  assert.match(extras.value, /🌀 \*\*Rift:\*\* 2B \*\(shown only, not counted\)\*/);
   assert.equal(selectMenu(reply).options.find((option) => option.value === 'rift').description, '2B · shown only, not counted');
 
   const detail = await runSelect(feature, { values: ['rift'] });
@@ -275,4 +307,18 @@ test('with more than 24 categories the select keeps the most valuable ones in ba
   assert.equal(values[0], 'overview');
   // The six smallest (odd indexes 1..11) are dropped; even ones always stay.
   assert.deepEqual(values.slice(1), keys.filter((key, index) => index % 2 === 0 || index > 11));
+});
+
+test('a category list over one field is spread evenly over the fields', async (t) => {
+  const keys = Array.from({ length: 30 }, (_, index) => `cat_${index}`);
+  const categories = Object.fromEntries(keys.map((key, index) => [key, {
+    label: `Category number ${index}`, total: 1e9 + index, unsoulboundTotal: 0, liquid: true, extra: false, itemCount: 0, items: []
+  }]));
+  const appEmojis = { get: (name) => `<:${name}:1533219153102508116>`, url: () => null, has: () => true, sync: async () => {} };
+  const { feature } = fixture(t, { appEmojis, answer: () => [200, { ...RESPONSE, categoryOrder: keys, categories }] });
+  const embed = (await runCommand(feature, { player: 'TestPlayer' })).embeds[0].toJSON();
+  assert.ok(embedLength(embed) <= 6000);
+  assert.deepEqual(embed.fields.map((field) => field.value.split('\n').length), [15, 15]);
+  assert.deepEqual(embed.fields.map((field) => field.name), ['Categories', '​']);
+  assert.ok(embed.fields.every((field) => field.value.length <= 1024));
 });

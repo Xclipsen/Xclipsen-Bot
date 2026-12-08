@@ -157,6 +157,171 @@
     "itemId": "MINING_RAFFLE_TICKET",
     "source": "https://cdn.discordapp.com/emojis/1057112586925117460.png?size=128"
   },
+  "nw_accessories": {
+    "file": "nw_accessories.png",
+    "itemId": "HEGEMONY_ARTIFACT",
+    "source": "https://cdn.discordapp.com/emojis/1533124282794643539.png?size=128"
+  },
+  "nw_armor": {
+    "file": "nw_armor.png",
+    "itemId": "POWER_WITHER_CHESTPLATE",
+    "source": "https://cdn.discordapp.com/emojis/1533219029269876736.png?size=128"
+  },
+  "nw_attributes": {
+    "file": "nw_attributes.png",
+    "itemId": "ATTRIBUTE_SHARD",
+    "source": "https://cdn.discordapp.com/emojis/1057087421034025021.png?size=128"
+  },
+  "nw_auctions": {
+    "file": "nw_auctions.png",
+    "itemId": "GOLD_BARDING",
+    "source": "https://cdn.discordapp.com/emojis/1057101513954172999.png?size=128"
+  },
+  "nw_candy_inventory": {
+    "file": "nw_candy_inventory.png",
+    "itemId": "PURPLE_CANDY",
+    "source": "https://cdn.discordapp.com/emojis/1533124300721094806.png?size=128"
+  },
+  "nw_carnival_mask_inventory": {
+    "file": "nw_carnival_mask_inventory.png",
+    "itemId": "CARNIVAL_MASK_BAG",
+    "source": "https://cdn.discordapp.com/emojis/1264466824972734485.png?size=128"
+  },
+  "nw_currencies": {
+    "file": "nw_currencies.png",
+    "itemId": "SOULFLOW",
+    "source": "https://cdn.discordapp.com/emojis/1533219119837610104.png?size=128"
+  },
+  "nw_enderchest": {
+    "file": "nw_enderchest.png",
+    "itemId": "ENDER_CHEST",
+    "source": "https://cdn.discordapp.com/emojis/1533219015076348034.png?size=128"
+  },
+  "nw_equipment": {
+    "file": "nw_equipment.png",
+    "itemId": "MOLTEN_NECKLACE",
+    "source": "https://cdn.discordapp.com/emojis/1533219080474071233.png?size=128"
+  },
+  "nw_essence": {
+    "file": "nw_essence.png",
+    "itemId": "TRUE_ESSENCE",
+    "source": "https://cdn.discordapp.com/emojis/1533219153102508116.gif?size=128"
+  },
+  "nw_farming_toolkit": {
+    "file": "nw_farming_toolkit.png",
+    "itemId": "FARMING_TOOLKIT",
+    "source": "https://cdn.discordapp.com/emojis/1498727678369333390.png?size=128"
+  },
+  "nw_fishing_bag": {
+    "file": "nw_fishing_bag.png",
+    "itemId": "FISHING_ROD",
+    "source": "https://cdn.discordapp.com/emojis/1058135239693705316.png?size=128"
+  },
+  "nw_forge": {
+    "file": "nw_forge.png",
+    "itemId": "ANVIL",
+    "source": "https://cdn.discordapp.com/emojis/1058171814343360624.png?size=128"
+  },
+  "nw_garden": {
+    "file": "nw_garden.png",
+    "itemId": "COMPOST",
+    "source": "https://cdn.discordapp.com/emojis/1533124264792690921.png?size=128"
+  },
+  "nw_garden_chips": {
+    "file": "nw_garden_chips.png",
+    "itemId": "EVERGREEN_GARDEN_CHIP",
+    "source": "https://cdn.discordapp.com/emojis/1533219084823691516.png?size=128"
+  },
+  "nw_hunting_box": {
+    "file": "nw_hunting_box.png",
+    "itemId": "ENTANGLER_LASSO",
+    "source": "https://cdn.discordapp.com/emojis/1534264958311727247.png?size=128"
+  },
+  "nw_hunting_toolkit": {
+    "file": "nw_hunting_toolkit.png",
+    "itemId": "HUNTING_TOOLKIT",
+    "source": "https://cdn.discordapp.com/emojis/1533219070370123970.png?size=128"
+  },
+  "nw_inventory": {
+    "file": "nw_inventory.png",
+    "itemId": "CHEST",
+    "source": "https://cdn.discordapp.com/emojis/1057800228423618640.png?size=128"
+  },
+  "nw_liquid": {
+    "file": "nw_liquid.png",
+    "itemId": "WATER_ORB",
+    "source": "https://cdn.discordapp.com/emojis/1533218983363346552.png?size=128"
+  },
+  "nw_museum": {
+    "file": "nw_museum.png",
+    "itemId": "MUSEUM_PORTAL",
+    "source": "https://cdn.discordapp.com/emojis/1533219139861086410.png?size=128"
+  },
+  "nw_networth": {
+    "file": "nw_networth.png",
+    "itemId": "RELIC_OF_COINS",
+    "source": "https://cdn.discordapp.com/emojis/1533219038346477659.png?size=128"
+  },
+  "nw_personal_bank": {
+    "file": "nw_personal_bank.png",
+    "itemId": "PERSONAL_BANK_ITEM",
+    "source": "https://cdn.discordapp.com/emojis/1058143628595306626.png?size=128"
+  },
+  "nw_personal_vault": {
+    "file": "nw_personal_vault.png",
+    "itemId": "IRON_CHEST",
+    "source": "https://cdn.discordapp.com/emojis/1057522741521158234.png?size=128"
+  },
+  "nw_pets": {
+    "file": "nw_pets.png",
+    "itemId": "PET_GOLDEN_DRAGON",
+    "source": "https://cdn.discordapp.com/emojis/1533218969974997022.png?size=128"
+  },
+  "nw_potion_bag": {
+    "file": "nw_potion_bag.png",
+    "itemId": "POTION",
+    "source": "https://cdn.discordapp.com/emojis/1557369784784658563.png?size=128"
+  },
+  "nw_purse": {
+    "file": "nw_purse.png",
+    "itemId": "BAG_OF_GOLD",
+    "source": "https://cdn.discordapp.com/emojis/1533124305628565574.png?size=128"
+  },
+  "nw_quiver": {
+    "file": "nw_quiver.png",
+    "itemId": "ARROW",
+    "source": "https://cdn.discordapp.com/emojis/1533219139076886760.png?size=128"
+  },
+  "nw_rift": {
+    "file": "nw_rift.png",
+    "itemId": "RIFT_PRISM",
+    "source": "https://cdn.discordapp.com/emojis/1533124260413833277.png?size=128"
+  },
+  "nw_sacks": {
+    "file": "nw_sacks.png",
+    "itemId": "LARGE_AGRONOMY_SACK",
+    "source": "https://cdn.discordapp.com/emojis/1057715279506985050.png?size=128"
+  },
+  "nw_sacks_bag": {
+    "file": "nw_sacks_bag.png",
+    "itemId": "LARGE_ENCHANTED_MINING_SACK",
+    "source": "https://cdn.discordapp.com/emojis/1058263418202767482.png?size=128"
+  },
+  "nw_storage": {
+    "file": "nw_storage.png",
+    "itemId": "JUMBO_BACKPACK_DEFAULT",
+    "source": "https://cdn.discordapp.com/emojis/1533219111528824913.png?size=128"
+  },
+  "nw_unsoulbound": {
+    "file": "nw_unsoulbound.png",
+    "itemId": "DUNGEON_CHEST_KEY",
+    "source": "https://cdn.discordapp.com/emojis/1533124247210164266.png?size=128"
+  },
+  "nw_wardrobe": {
+    "file": "nw_wardrobe.png",
+    "itemId": "ARMOR_STAND",
+    "source": "https://cdn.discordapp.com/emojis/1058205369001840700.png?size=128"
+  },
   "sb_bank_interest": {
     "file": "sb_bank_interest.png",
     "itemId": "PIGGY_BANK",
